@@ -1,0 +1,23 @@
+meta {
+  name: Massal (CSV)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/penugasan/massal
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:multipart-form {
+  berkas: @file(contoh/penugasan.csv)
+}
+
+docs {
+  Semua atau tidak sama sekali. Coba contoh/penugasan-salah.csv untuk melihat laporan baris (422).
+}

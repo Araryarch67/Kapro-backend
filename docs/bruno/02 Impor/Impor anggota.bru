@@ -1,0 +1,19 @@
+meta {
+  name: Impor anggota
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/impor/anggota
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:multipart-form {
+  berkas: @file(contoh/anggota.csv)
+}

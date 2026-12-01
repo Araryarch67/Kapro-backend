@@ -1,0 +1,41 @@
+# --- Rahasia: JANGAN PERNAH di-commit. Yang boleh hanya .env.example ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Hasil build Go ---
+/bin/
+/server
+/seedgen
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# --- Hasil uji beban / profil (lampirkan ringkasan ke docs/, bukan berkas mentah) ---
+loadtest/results/
+*.pprof
+
+# --- Frontend (repo terpisah / hasil build) ---
+node_modules/
+frontend/dist/
+
+# --- Editor & OS ---
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# --- Lain-lain ---
+tmp/
+*.log

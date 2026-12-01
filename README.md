@@ -1,0 +1,128 @@
+# KaPro Backend — Katalog Proyek Mitra dan Penugasan Kelompok
+
+Backend Modul 3-A MyIF Capstone (tim 3-A, jalur tantangan **T4 Performa**).
+Go + [Fiber v2](https://gofiber.io) + [GORM](https://gorm.io) (driver pgx) + PostgreSQL 16 / [Neon](https://neon.tech).
+
+## Arsitektur
+
+Monolit modular: satu aplikasi, tiap fitur di folder sendiri, komponen umum di `shared/`.
+
+```
+cmd/
+  server/            main: baca env, buka DB, jalankan migrasi, start Fiber
+  seedgen/           pembangkit data uji besar T4 (benih tetap)
+api/openapi.yaml     kontrak API (disematkan ke biner, GET /openapi.yaml)
+db/migrations/       skrip SQL berurutan (001 skema, 002 indeks katalog, 900 seed)
+docs/bruno/          koleksi Bruno untuk mencoba semua endpoint
+loadtest/            skrip k6 uji beban katalog
+internal/
+  app/               rakit Fiber: middleware global, /healthz, daftarkan modul di /api/v1
+  config/            variabel lingkungan
+  database/          koneksi GORM, migrasi, penghitung query (X-Query-Count)
+  middleware/        JWT (Auth), RequireRole, CurrentUser, QueryCounter
+  models/            entitas tabel yang dipakai bersama
+  modules/           satu folder per fitur
+    auth/            M3 BASE-01  login + JWT
+    proyek/          M3-02..04   proyek mitra, moderasi, katalog (keyset)
+    penugasan/       M3-05..10   tugaskan, pindah, batal, massal, umumkan, riwayat
+    impor/           M3-01       impor CSV mitra/kelompok/anggota
+    rekap/           M3-11       rekap + ekspor CSV
+    preferensi/      M3-12       preferensi kelompok
+  shared/            komponen reusable
+    response/        envelope JSON + error.go (ErrorHandler, AppError → status + kode)
+    pagination/      cursor keyset + meta paginasi
+    csvreader/       baca & validasi unggahan CSV
+    token/           terbit/verifikasi JWT
+    validate/        helper validasi (panjang, alasan, wajib)
+```
+
+Setiap modul berisi `dto.go` (request/response), `errors.go` (kode galat), `service.go` (aturan bisnis + transaksi),
+`handler.go` (HTTP), dan `routes.go` (`Register(router, db)`). Menambah fitur = menambah folder modul lalu satu baris di
+`internal/app/app.go`.
+
+## Format respons
+
+```json
+{ "success": true, "status": 200, "message": "Katalog proyek", "data": [ ... ],
+  "meta": { "pagination": { "limit": 20, "total": 8123, "next_cursor": "eyJ1Ijoi..." } } }
+```
+
+```json
+{ "success": false, "status": 409, "message": "kuota proyek sudah habis", "error": { "code": "KUOTA_HABIS" } }
+```
+
+Validasi gagal → `422` dengan `error.fields` (per kolom) atau `error.rows` (baris CSV). Semua endpoint di bawah `/api/v1`.
+
+## Menjalankan
+
+1. Salin `.env` tim dari koordinator ke akar repo (contoh bentuknya di `.env.example`).
+   - **Neon**: isi `DATABASE_URL=postgres://...neon.tech/...?sslmode=require` (pakai endpoint *pooled* boleh).
+   - **Lokal**: kosongkan `DATABASE_URL`, aplikasi memakai layanan `db` dari Compose.
+2. Jalankan:
+
+```bash
+docker compose up -d --build --wait
+curl http://127.0.0.1:8105/healthz
+```
+
+Migrasi (`db/migrations/*.sql`) dijalankan **otomatis oleh aplikasi** saat start dan dicatat di tabel `schema_migrations`,
+sehingga cara yang sama berlaku untuk Neon dan Postgres lokal. Perubahan skema = berkas bernomor baru, jangan menyunting
+yang lama.
+
+Tanpa Docker: `DATABASE_URL=... JWT_SECRET=... go run ./cmd/server`.
+
+### Akun seed (fiktif, kata sandi `rahasia123`)
+
+| Peran | Username |
+|---|---|
+| koordinator | `koordinator` |
+| mitra | `MTR-001`, `MTR-002`, `MTR-003` |
+| dosen | `DSN-001`, `DSN-002` |
+| mahasiswa | `5099000001` … `5099000008` |
+
+Akun hasil impor CSV memakai kata sandi awal `PASSWORD_AWAL`. **Ganti kata sandi seed di server publik.**
+
+## Impor CSV (M3-01)
+
+`POST /api/v1/impor/{mitra|kelompok|anggota}` (multipart, field `berkas`, maks. 5 MB):
+
+| Jenis | Header |
+|---|---|
+| mitra | `kode_mitra,nama,kontak_email` |
+| kelompok | `kode_kelompok,nama,pembimbing` |
+| anggota | `kode_kelompok,nrp,nama[,angkatan]` (angkatan kosong → diturunkan dari NRP) |
+
+Impor **idempoten**: mengunggah ulang berkas dengan kode/NRP yang sama **memperbarui** data lama (nama, email,
+pembimbing, kelompok anggota) tanpa membuat duplikat; akun yang sudah ada tidak di-reset kata sandinya. Baris salah
+dilaporkan di `data.gagal`, baris lain tetap tersimpan. Penugasan massal (`POST /api/v1/penugasan/massal`) sebaliknya
+**semua-atau-tidak**.
+
+## Tes
+
+```bash
+docker compose --profile test up -d --wait db_test
+TEST_DATABASE_URL=postgres://capstone:<DB_PASSWORD>@127.0.0.1:5605/capstone_m3a_test?sslmode=disable go test ./...
+```
+
+Tanpa `TEST_DATABASE_URL` tes integrasi dilewati (unit test tetap jalan). Tes integrasi mencakup AC-1 s.d. AC-10,
+termasuk 20 penugasan paralel untuk kuota terakhir (AC-5), serta tes yang memastikan setiap rute tercantum di
+`openapi.yaml` (BASE-07). Ulangi tes konkurensi: `go test -count=20 -run TestAC5 ./internal/app/`
+(`-race` butuh cgo; jalankan di Linux/CI).
+
+## Dokumentasi API
+
+- OpenAPI: `api/openapi.yaml` atau `GET /openapi.yaml` saat server jalan.
+- Bruno: buka folder `docs/bruno` di Bruno, pilih environment **Lokal**, jalankan salah satu request di `01 Auth`
+  (token tersimpan otomatis sebagai `token_<peran>`), lalu request lain.
+
+## T4 Performa
+
+```bash
+DATABASE_URL=... go run ./cmd/seedgen -proyek 10000 -riwayat 60000   # data uji besar, dapat diulang
+k6 run --vus 20 --duration 60s --summary-export loadtest/results/katalog.json loadtest/katalog.js
+```
+
+- Header `X-Query-Count` di setiap respons = jumlah query SQL (katalog selalu 2: total + data).
+- Indeks katalog ada di `db/migrations/002_indeks_katalog.sql`; untuk pengukuran "sebelum", jalankan EXPLAIN
+  (ANALYZE, BUFFERS) setelah `DROP INDEX` indeks tersebut, lalu bandingkan.
+- Gunakan `127.0.0.1`, bukan `localhost`, saat mengukur di Windows (resolusi IPv6 menambah ±200 ms).

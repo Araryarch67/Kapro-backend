@@ -1,0 +1,638 @@
+openapi: 3.0.3
+info:
+  title: KaPro API — Katalog Proyek Mitra dan Penugasan Kelompok
+  version: 1.0.0
+  description: |
+    Backend Modul 3-A MyIF Capstone (jalur T4 Performa).
+
+    Semua respons memakai envelope yang sama:
+    - sukses: `{"success": true, "status": 200, "message": "...", "data": ..., "meta": {"pagination": ...}}`
+    - gagal: `{"success": false, "status": 409, "message": "...", "error": {"code": "KUOTA_HABIS", "fields": {...}, "rows": [...]}}`
+
+    Setiap respons membawa header `X-Query-Count` (jumlah query SQL; bukti bebas N+1).
+servers:
+  - url: http://localhost:8105
+    description: Lokal (APP_PORT tim 3-A)
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: proyek
+  - name: penugasan
+  - name: impor
+  - name: rekap
+  - name: preferensi
+  - name: sistem
+
+paths:
+  /healthz:
+    get:
+      tags: [sistem]
+      summary: Pemeriksaan kesehatan (proses + database)
+      security: []
+      responses:
+        "200": { description: Sehat, content: { application/json: { schema: { $ref: "#/components/schemas/HealthResponse" } } } }
+        "503": { $ref: "#/components/responses/Error" }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Login (username = nrp / kode_dosen / kode_mitra / koordinator)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } }
+      responses:
+        "200": { description: Token JWT, content: { application/json: { schema: { $ref: "#/components/schemas/LoginResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /api/v1/impor/{jenis}:
+    post:
+      tags: [impor]
+      summary: Impor CSV mitra / kelompok / anggota (koordinator, idempoten, parsial)
+      description: |
+        Header CSV: mitra `kode_mitra,nama,kontak_email`; kelompok `kode_kelompok,nama,pembimbing`;
+        anggota `kode_kelompok,nrp,nama[,angkatan]`. Baris salah dilaporkan di `data.gagal`, baris lain tetap disimpan.
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [mitra, kelompok, anggota] } }
+      requestBody: { $ref: "#/components/requestBodies/CSV" }
+      responses:
+        "200": { description: Laporan impor, content: { application/json: { schema: { $ref: "#/components/schemas/ImportResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/proyek:
+    get:
+      tags: [proyek]
+      summary: Katalog proyek terbit (filter, kata kunci, urut, paginasi keyset)
+      parameters:
+        - { name: teknologi, in: query, description: "Boleh berulang atau dipisah koma; proyek memiliki SALAH SATU teknologi (OR)", schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - { name: kode_mitra, in: query, schema: { type: string } }
+        - { name: q, in: query, description: Kata kunci di judul/deskripsi (maks. 100), schema: { type: string, maxLength: 100 } }
+        - { name: urut, in: query, schema: { type: string, enum: [terbaru, judul, sisa_kuota], default: terbaru } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: Daftar proyek, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekListResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [proyek]
+      summary: Mitra membuat proyek (draf)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProyekRequest" } } }
+      responses:
+        "201": { description: Proyek dibuat, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/proyek-saya:
+    get:
+      tags: [proyek]
+      summary: Semua proyek milik mitra yang login
+      responses:
+        "200": { description: Daftar proyek, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/moderasi/proyek:
+    get:
+      tags: [proyek]
+      summary: Antrean moderasi (koordinator)
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusProyek" } }
+      responses:
+        "200": { description: Daftar proyek, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/proyek/{kode}:
+    parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+    get:
+      tags: [proyek]
+      summary: Detail proyek (draf/diajukan/ditolak hanya untuk mitra pemilik dan koordinator)
+      responses:
+        "200": { description: Detail, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [proyek]
+      summary: Ubah proyek (mitra saat draf/ditolak; koordinator)
+      description: "409 PROYEK_TIDAK_DAPAT_DIUBAH (status / judul saat ada penugasan aktif), 409 KUOTA_DI_BAWAH_PENUGASAN."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProyekRequest" } } }
+      responses:
+        "200": { description: Proyek diperbarui, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/proyek/{kode}/ajukan:
+    post:
+      tags: [proyek]
+      summary: Mitra mengajukan proyek (draf atau ditolak → diajukan)
+      parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+      responses:
+        "200": { description: Status berubah, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/proyek/{kode}/terbitkan:
+    post:
+      tags: [proyek]
+      summary: Koordinator menerbitkan proyek (diajukan → terbit)
+      parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+      responses:
+        "200": { description: Status berubah, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/proyek/{kode}/tolak:
+    post:
+      tags: [proyek]
+      summary: Koordinator mengembalikan proyek untuk revisi (diajukan → ditolak), alasan wajib
+      parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AlasanRequest" } } }
+      responses:
+        "200": { description: Status berubah, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/v1/proyek/{kode}/tutup:
+    post:
+      tags: [proyek]
+      summary: Mitra menutup proyek (tanpa penugasan aktif)
+      parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+      responses:
+        "200": { description: Status berubah, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/proyek/{kode}/kelompok:
+    get:
+      tags: [penugasan]
+      summary: Kelompok pada proyek (mitra pemilik — hanya diumumkan, anggota nama+angkatan; koordinator — draf+diumumkan)
+      parameters: [{ $ref: "#/components/parameters/KodeProyek" }]
+      responses:
+        "200": { description: Daftar kelompok, content: { application/json: { schema: { $ref: "#/components/schemas/KelompokProyekResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan:
+    get:
+      tags: [penugasan]
+      summary: Daftar penugasan (koordinator semua; dosen hanya bimbingan yang diumumkan)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draf, diumumkan, dibatalkan] } }
+      responses:
+        "200": { description: Daftar, content: { application/json: { schema: { $ref: "#/components/schemas/PenugasanDetailArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [penugasan]
+      summary: Menugaskan kelompok ke proyek terbit (draf); kuota berkurang atomik
+      description: "409 KUOTA_HABIS, 409 KELOMPOK_SUDAH_DITUGASKAN, 409 PROYEK_BELUM_TERBIT; 404 PROYEK_TIDAK_DITEMUKAN / KELOMPOK_TIDAK_DITEMUKAN."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TugaskanRequest" } } }
+      responses:
+        "201": { description: Ditugaskan, content: { application/json: { schema: { $ref: "#/components/schemas/PenugasanResultResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan/massal:
+    post:
+      tags: [penugasan]
+      summary: Penugasan massal CSV `kode_kelompok,kode_proyek` — semua atau tidak sama sekali
+      description: Bila ada baris bermasalah, tidak ada yang disimpan dan semua baris dilaporkan di `error.rows` (422).
+      requestBody: { $ref: "#/components/requestBodies/CSV" }
+      responses:
+        "201": { description: Tersimpan, content: { application/json: { schema: { $ref: "#/components/schemas/CountResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan/umumkan:
+    post:
+      tags: [penugasan]
+      summary: Mengumumkan semua penugasan draf sekaligus (atomik)
+      responses:
+        "200": { description: Jumlah diumumkan, content: { application/json: { schema: { $ref: "#/components/schemas/CountResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan/{id}/pindah:
+    post:
+      tags: [penugasan]
+      summary: Memindahkan penugasan ke proyek lain (alasan wajib); tujuan penuh → data lama utuh
+      parameters: [{ $ref: "#/components/parameters/PenugasanID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PindahRequest" } } }
+      responses:
+        "200": { description: Dipindahkan, content: { application/json: { schema: { $ref: "#/components/schemas/PenugasanResultResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan/{id}/batal:
+    post:
+      tags: [penugasan]
+      summary: Membatalkan penugasan (alasan wajib); kuota dikembalikan
+      parameters: [{ $ref: "#/components/parameters/PenugasanID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AlasanRequest" } } }
+      responses:
+        "200": { description: Dibatalkan, content: { application/json: { schema: { $ref: "#/components/schemas/PenugasanResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/penugasan/{id}/riwayat:
+    get:
+      tags: [penugasan]
+      summary: Riwayat seluruh penugasan kelompok pemilik penugasan ini (koordinator)
+      parameters: [{ $ref: "#/components/parameters/PenugasanID" }]
+      responses:
+        "200": { description: Riwayat, content: { application/json: { schema: { $ref: "#/components/schemas/RiwayatArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/riwayat-penugasan:
+    get:
+      tags: [penugasan]
+      summary: Semua riwayat penugasan, terbaru dulu (koordinator, keyset)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: Riwayat, content: { application/json: { schema: { $ref: "#/components/schemas/RiwayatListResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/kelompok-saya/penugasan:
+    get:
+      tags: [penugasan]
+      summary: Penugasan kelompok mahasiswa yang login (setelah diumumkan)
+      responses:
+        "200": { description: Penugasan, content: { application/json: { schema: { $ref: "#/components/schemas/PenugasanDetailResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/kelompok-saya/preferensi:
+    get:
+      tags: [preferensi]
+      summary: Preferensi kelompok mahasiswa yang login
+      responses:
+        "200": { description: Preferensi, content: { application/json: { schema: { $ref: "#/components/schemas/PreferensiResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [preferensi]
+      summary: Mengganti preferensi kelompok (maks. 3 proyek terbit; urutan = peringkat)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PreferensiRequest" } } }
+      responses:
+        "200": { description: Tersimpan, content: { application/json: { schema: { $ref: "#/components/schemas/PreferensiResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/v1/rekap/kelompok-belum-ditugaskan:
+    get:
+      tags: [rekap]
+      summary: Kelompok tanpa penugasan aktif (koordinator)
+      responses:
+        "200": { description: Daftar kelompok, content: { application/json: { schema: { $ref: "#/components/schemas/KelompokArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/rekap/proyek-bersisa:
+    get:
+      tags: [rekap]
+      summary: Proyek terbit yang masih bersisa kuota (koordinator)
+      responses:
+        "200": { description: Daftar proyek, content: { application/json: { schema: { $ref: "#/components/schemas/ProyekArrayResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/rekap/preferensi:
+    get:
+      tags: [preferensi]
+      summary: Rekap preferensi semua kelompok (koordinator)
+      responses:
+        "200": { description: Rekap, content: { application/json: { schema: { $ref: "#/components/schemas/RekapPreferensiResponse" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/ekspor/penugasan.csv:
+    get:
+      tags: [rekap]
+      summary: Ekspor CSV penugasan berlaku (kode_kelompok,kode_proyek)
+      responses:
+        "200": { description: Berkas CSV, content: { text/csv: { schema: { type: string, example: "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\n" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    KodeProyek: { name: kode, in: path, required: true, schema: { type: string, example: PRJ-000001 } }
+    PenugasanID: { name: id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Cursor: { name: cursor, in: query, description: "Token buram dari meta.pagination.next_cursor", schema: { type: string } }
+
+  requestBodies:
+    CSV:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [berkas]
+            properties:
+              berkas: { type: string, format: binary, description: "CSV UTF-8, maks. 5 MB" }
+
+  responses:
+    Error:
+      description: Gagal (lihat error.code)
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [success, status, message]
+      properties:
+        success: { type: boolean, example: true }
+        status: { type: integer, example: 200 }
+        message: { type: string }
+    Pagination:
+      type: object
+      properties:
+        limit: { type: integer }
+        total: { type: integer, format: int64 }
+        next_cursor: { type: string, nullable: true }
+    ErrorResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        status: { type: integer, example: 409 }
+        message: { type: string, example: kuota proyek sudah habis }
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum: [VALIDASI_GAGAL, KREDENSIAL_SALAH, TOKEN_TIDAK_VALID, AKSES_DITOLAK, TIDAK_DITEMUKAN, PROYEK_TIDAK_DITEMUKAN,
+                KELOMPOK_TIDAK_DITEMUKAN, PENUGASAN_TIDAK_DITEMUKAN, PROYEK_TIDAK_DAPAT_DIUBAH, KUOTA_DI_BAWAH_PENUGASAN,
+                STATUS_TIDAK_SESUAI, PROYEK_MASIH_DITUGASKAN, PROYEK_BELUM_TERBIT, KUOTA_HABIS, KELOMPOK_SUDAH_DITUGASKAN,
+                PENUGASAN_TIDAK_AKTIF, TERLALU_BANYAK_PERMINTAAN, DATABASE_TIDAK_TERJANGKAU, KESALAHAN_SERVER]
+            fields: { type: object, additionalProperties: { type: string }, description: Kesalahan per kolom }
+            rows:
+              type: array
+              description: Baris CSV bermasalah
+              items: { $ref: "#/components/schemas/RowError" }
+    RowError:
+      type: object
+      properties:
+        baris: { type: integer }
+        alasan: { type: string }
+
+    StatusProyek: { type: string, enum: [draf, diajukan, terbit, ditolak, penuh, ditutup], default: diajukan }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, example: koordinator }
+        password: { type: string, format: password }
+    Pengguna:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        peran: { type: string, enum: [mahasiswa, dosen, mitra, koordinator] }
+        nama: { type: string }
+    ProyekRequest:
+      type: object
+      description: POST — semua wajib; PATCH — kirim kolom yang diubah saja
+      properties:
+        judul: { type: string, minLength: 5, maxLength: 200 }
+        deskripsi: { type: string, minLength: 20, maxLength: 5000 }
+        teknologi: { type: array, minItems: 1, maxItems: 10, items: { type: string, maxLength: 40 } }
+        kuota_kelompok: { type: integer, minimum: 1, maximum: 3 }
+    AlasanRequest:
+      type: object
+      properties:
+        alasan: { type: string, minLength: 10, maxLength: 500 }
+    TugaskanRequest:
+      type: object
+      required: [kode_kelompok, kode_proyek]
+      properties:
+        kode_kelompok: { type: string, example: KLP-01 }
+        kode_proyek: { type: string, example: PRJ-000001 }
+        alasan: { type: string, maxLength: 500 }
+    PindahRequest:
+      type: object
+      required: [kode_proyek, alasan]
+      properties:
+        kode_proyek: { type: string }
+        alasan: { type: string, minLength: 10, maxLength: 500 }
+    PreferensiRequest:
+      type: object
+      required: [kode_proyek]
+      properties:
+        kode_proyek: { type: array, maxItems: 3, items: { type: string }, description: "Urutan = peringkat 1..3" }
+    Proyek:
+      type: object
+      properties:
+        kode_proyek: { type: string }
+        kode_mitra: { type: string }
+        nama_mitra: { type: string }
+        judul: { type: string }
+        deskripsi: { type: string }
+        teknologi: { type: array, items: { type: string } }
+        kuota_kelompok: { type: integer }
+        terpakai: { type: integer }
+        sisa_kuota: { type: integer }
+        status: { $ref: "#/components/schemas/StatusProyek" }
+        alasan_penolakan: { type: string }
+        dibuat_pada: { type: string, format: date-time }
+        diterbitkan_pada: { type: string, format: date-time }
+    Kelompok:
+      type: object
+      properties:
+        kode_kelompok: { type: string }
+        nama: { type: string }
+        pembimbing: { type: string }
+    Penugasan:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        kode_kelompok: { type: string }
+        kode_proyek: { type: string }
+        status: { type: string, enum: [draf, diumumkan, dibatalkan] }
+        ditetapkan_oleh: { type: integer, format: int64 }
+        waktu: { type: string, format: date-time }
+        alasan: { type: string }
+    PenugasanDetail:
+      allOf:
+        - $ref: "#/components/schemas/Penugasan"
+        - type: object
+          properties:
+            nama_kelompok: { type: string }
+            pembimbing: { type: string }
+            judul_proyek: { type: string }
+            kode_mitra: { type: string }
+            nama_mitra: { type: string }
+    Riwayat:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        penugasan_id: { type: integer, format: int64 }
+        aksi: { type: string, enum: [tugaskan, pindah, batal, umumkan] }
+        dari_proyek: { type: string, nullable: true }
+        ke_proyek: { type: string, nullable: true }
+        oleh: { type: integer, format: int64 }
+        nama_oleh: { type: string }
+        kode_kelompok: { type: string }
+        waktu: { type: string, format: date-time }
+        alasan: { type: string, nullable: true }
+    KelompokProyek:
+      type: object
+      properties:
+        kode_kelompok: { type: string }
+        nama: { type: string }
+        status: { type: string }
+        anggota:
+          type: array
+          items:
+            type: object
+            properties:
+              nrp: { type: string, description: Hanya untuk koordinator }
+              nama: { type: string }
+              angkatan: { type: integer, nullable: true }
+    PreferensiItem:
+      type: object
+      properties:
+        kode_proyek: { type: string }
+        judul: { type: string }
+        peringkat: { type: integer }
+
+    HealthResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: object, properties: { status: { type: string, example: ok } } } } }]
+    LoginResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                token: { type: string }
+                token_type: { type: string, example: Bearer }
+                expires_at: { type: string, format: date-time }
+                user: { $ref: "#/components/schemas/Pengguna" }
+    ImportResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                diproses: { type: integer }
+                berhasil: { type: integer }
+                gagal: { type: array, items: { $ref: "#/components/schemas/RowError" } }
+    ProyekResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { $ref: "#/components/schemas/Proyek" } } }]
+    ProyekArrayResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Proyek" } } } }]
+    ProyekListResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: "#/components/schemas/Proyek" } }
+            meta: { type: object, properties: { pagination: { $ref: "#/components/schemas/Pagination" } } }
+    KelompokArrayResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Kelompok" } } } }]
+    KelompokProyekResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/KelompokProyek" } } } }]
+    PenugasanResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { $ref: "#/components/schemas/Penugasan" } } }]
+    PenugasanResultResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                penugasan: { $ref: "#/components/schemas/Penugasan" }
+                sisa_kuota: { type: integer }
+    PenugasanDetailResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { $ref: "#/components/schemas/PenugasanDetail" } } }]
+    PenugasanDetailArrayResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PenugasanDetail" } } } }]
+    RiwayatArrayResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Riwayat" } } } }]
+    RiwayatListResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: "#/components/schemas/Riwayat" } }
+            meta: { type: object, properties: { pagination: { $ref: "#/components/schemas/Pagination" } } }
+    CountResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: object, properties: { jumlah: { type: integer } } } } }]
+    PreferensiResponse:
+      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PreferensiItem" } } } }]
+    RekapPreferensiResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  kode_kelompok: { type: string }
+                  nama: { type: string }
+                  preferensi: { type: array, items: { $ref: "#/components/schemas/PreferensiItem" } }

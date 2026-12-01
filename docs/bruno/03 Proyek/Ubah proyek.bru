@@ -1,0 +1,21 @@
+meta {
+  name: Ubah proyek
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:json {
+  {
+    "kuota_kelompok": 3
+  }
+}

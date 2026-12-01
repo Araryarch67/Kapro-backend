@@ -1,0 +1,15 @@
+meta {
+  name: Daftar bimbingan (dosen)
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/penugasan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_dosen}}
+}

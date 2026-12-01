@@ -1,0 +1,21 @@
+meta {
+  name: Tolak (revisi)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/tolak
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:json {
+  {
+    "alasan": "Deskripsi kebutuhan belum cukup rinci."
+  }
+}

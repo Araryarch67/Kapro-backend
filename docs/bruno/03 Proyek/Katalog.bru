@@ -1,0 +1,19 @@
+meta {
+  name: Katalog
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/proyek?teknologi=react&q=&urut=terbaru&limit=20
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mahasiswa}}
+}
+
+docs {
+  Katalog proyek terbit. Halaman berikut: tambahkan cursor dari meta.pagination.next_cursor.
+}

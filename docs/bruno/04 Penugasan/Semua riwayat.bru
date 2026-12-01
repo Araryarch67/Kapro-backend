@@ -1,0 +1,15 @@
+meta {
+  name: Semua riwayat
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/riwayat-penugasan?limit=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}

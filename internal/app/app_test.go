@@ -1,0 +1,475 @@
+package app
+
+// Tes integrasi HTTP + PostgreSQL. Butuh TEST_DATABASE_URL (mis. db_test Compose):
+//
+//	TEST_DATABASE_URL=postgres://capstone:...@127.0.0.1:5605/capstone_m3a_test?sslmode=disable go test ./...
+//
+// Tanpa variabel itu tes ini dilewati (skip).
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Araryarch67/Kapro-backend/db"
+	"github.com/Araryarch67/Kapro-backend/internal/database"
+	"github.com/Araryarch67/Kapro-backend/internal/models"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/impor"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/penugasan"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/preferensi"
+	"github.com/Araryarch67/Kapro-backend/internal/shared/pagination"
+	"github.com/Araryarch67/Kapro-backend/internal/shared/response"
+	"github.com/Araryarch67/Kapro-backend/internal/shared/token"
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+)
+
+var secret = []byte("kunci-tes-minimal-32-karakter-panjang!!")
+
+type env struct {
+	t   *testing.T
+	app *fiber.App
+	db  *gorm.DB
+}
+
+type envelope struct {
+	Success bool            `json:"success"`
+	Status  int             `json:"status"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
+	Meta    struct {
+		Pagination pagination.Page `json:"pagination"`
+	} `json:"meta"`
+	Error struct {
+		Code   string              `json:"code"`
+		Fields map[string]string   `json:"fields"`
+		Rows   []response.RowError `json:"rows"`
+	} `json:"error"`
+	queries string
+}
+
+var (
+	setupOnce sync.Once
+	sharedDB  *gorm.DB
+)
+
+func setup(t *testing.T) *env {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL tidak diisi; tes integrasi dilewati")
+	}
+	setupOnce.Do(func() {
+		g, err := database.Open(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.Migrate(g, db.Migrations); err != nil {
+			t.Fatal(err)
+		}
+		sharedDB = g
+	})
+	seed, _ := db.Migrations.ReadFile("migrations/900_seed.sql")
+	reset := `TRUNCATE riwayat_penugasan, penugasan, preferensi, anggota_kelompok, kelompok, proyek, mitra, pengguna RESTART IDENTITY CASCADE;
+		ALTER SEQUENCE proyek_seq RESTART;`
+	if err := sharedDB.Exec(reset + string(seed)).Error; err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, db: sharedDB, app: New(sharedDB, Options{JWTSecret: secret, InitialPassword: "awal-123", DisableLog: true})}
+}
+
+// token membuat JWT untuk akun seed tanpa bcrypt (mempercepat tes).
+func (e *env) token(username string) string {
+	var p models.Pengguna
+	if err := e.db.Where("username = ?", username).Take(&p).Error; err != nil {
+		e.t.Fatal(err)
+	}
+	tok, _ := token.Issuer{Secret: secret}.Sign(token.User{ID: p.ID, Role: p.Peran, Code: p.Username}, time.Hour)
+	return tok
+}
+
+func (e *env) req(method, path, tok string, body io.Reader, contentType string) envelope {
+	e.t.Helper()
+	r := httptest.NewRequest(method, path, body)
+	if tok != "" {
+		r.Header.Set("Authorization", "Bearer "+tok)
+	}
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
+	}
+	res, err := e.app.Test(r, 30_000)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var env envelope
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		if err := json.Unmarshal(raw, &env); err != nil {
+			e.t.Fatalf("respons bukan envelope JSON: %s", raw)
+		}
+	} else {
+		env.Data = raw
+	}
+	env.Status = res.StatusCode
+	env.queries = res.Header.Get("X-Query-Count")
+	return env
+}
+
+func (e *env) json(method, path, tok string, body any) envelope {
+	b, _ := json.Marshal(body)
+	if body == nil {
+		b = nil
+	}
+	return e.req(method, path, tok, bytes.NewReader(b), "application/json")
+}
+
+func (e *env) csv(path, tok, content string) envelope {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	f, _ := w.CreateFormFile("berkas", "data.csv")
+	f.Write([]byte(content))
+	w.Close()
+	return e.req(http.MethodPost, path, tok, &buf, w.FormDataContentType())
+}
+
+func expect(t *testing.T, got envelope, status int, code string) {
+	t.Helper()
+	if got.Status != status || got.Error.Code != code {
+		t.Fatalf("ingin %d %s, dapat %d %s: %s %s", status, code, got.Status, got.Error.Code, got.Message, got.Data)
+	}
+}
+
+func decode[T any](t *testing.T, e envelope) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(e.Data, &v); err != nil {
+		t.Fatalf("decode %s: %v", e.Data, err)
+	}
+	return v
+}
+
+func (e *env) terpakai(kode string) (n int16, status string) {
+	var p models.Proyek
+	e.db.Where("kode_proyek = ?", kode).Take(&p)
+	return p.Terpakai, p.Status
+}
+
+func TestHealthzDanEnvelope(t *testing.T) {
+	e := setup(t)
+	r := e.req("GET", "/healthz", "", nil, "")
+	if r.Status != 200 || !r.Success {
+		t.Fatalf("healthz: %+v", r)
+	}
+	expect(t, e.req("GET", "/api/v1/proyek", "", nil, ""), 401, "TOKEN_TIDAK_VALID")
+	expect(t, e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "salah"}), 401, "KREDENSIAL_SALAH")
+	ok := e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "rahasia123"})
+	if ok.Status != 200 || decode[struct{ Token string }](t, ok).Token == "" {
+		t.Fatalf("login: %+v", ok)
+	}
+}
+
+// AC-1: draf tidak muncul; setelah diterbitkan muncul.
+func TestAC1KatalogHanyaTerbit(t *testing.T) {
+	e := setup(t)
+	mhs, koor := e.token("5099000001"), e.token("koordinator")
+	r := e.req("GET", "/api/v1/proyek", mhs, nil, "")
+	if r.Meta.Pagination.Total != 4 {
+		t.Fatalf("total awal ingin 4, dapat %d", r.Meta.Pagination.Total)
+	}
+	expect(t, e.req("GET", "/api/v1/proyek/PRJ-000006", mhs, nil, ""), 404, "PROYEK_TIDAK_DITEMUKAN") // draf
+	if r := e.json("POST", "/api/v1/proyek/PRJ-000005/terbitkan", koor, nil); r.Status != 200 {
+		t.Fatalf("terbitkan: %+v", r)
+	}
+	if r := e.req("GET", "/api/v1/proyek", mhs, nil, ""); r.Meta.Pagination.Total != 5 {
+		t.Fatalf("setelah terbit ingin 5, dapat %d", r.Meta.Pagination.Total)
+	}
+}
+
+// AC-2: filter teknologi + kata kunci benar, paginasi keyset tanpa ganda/hilang, ≤ 2 query.
+func TestAC2FilterDanPaginasi(t *testing.T) {
+	e := setup(t)
+	mhs := e.token("5099000001")
+	cases := map[string]int64{
+		"teknologi=react": 2, "teknologi=go,react": 2, "teknologi=flutter&teknologi=laravel": 2, "teknologi=rust": 0,
+		"q=kasir": 1, "q=%25": 0, "kode_mitra=MTR-001": 2,
+	}
+	for qs, want := range cases {
+		if r := e.req("GET", "/api/v1/proyek?"+qs, mhs, nil, ""); r.Meta.Pagination.Total != want {
+			t.Errorf("%s: total ingin %d, dapat %d", qs, want, r.Meta.Pagination.Total)
+		}
+	}
+	for _, urut := range []string{"terbaru", "judul", "sisa_kuota"} {
+		seen, cursor := map[string]bool{}, ""
+		for page := 0; page < 5; page++ {
+			r := e.req("GET", "/api/v1/proyek?limit=3&urut="+urut+"&cursor="+cursor, mhs, nil, "")
+			if r.queries != "2" {
+				t.Errorf("urut=%s: ingin 2 query, dapat %s", urut, r.queries)
+			}
+			for _, p := range decode[[]models.Proyek](t, r) {
+				if seen[p.KodeProyek] {
+					t.Fatalf("urut=%s: %s muncul ganda", urut, p.KodeProyek)
+				}
+				seen[p.KodeProyek] = true
+			}
+			if r.Meta.Pagination.NextCursor == nil {
+				break
+			}
+			cursor = *r.Meta.Pagination.NextCursor
+		}
+		if len(seen) != 4 {
+			t.Errorf("urut=%s: ingin 4 proyek, dapat %d", urut, len(seen))
+		}
+	}
+	expect(t, e.req("GET", "/api/v1/proyek?urut=judul;DROP", mhs, nil, ""), 422, "VALIDASI_GAGAL")
+}
+
+// AC-3, AC-4: kelompok sudah ditugaskan → 409; kuota 1 penuh → 409 KUOTA_HABIS.
+func TestAC3AC4Kuota(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	r := e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000002"})
+	if r.Status != 201 {
+		t.Fatalf("tugaskan: %+v %s", r, r.Data)
+	}
+	if n, st := e.terpakai("PRJ-000002"); n != 1 || st != "penuh" {
+		t.Fatalf("ingin terpakai 1 penuh, dapat %d %s", n, st)
+	}
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000002"}), 409, "KUOTA_HABIS")
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}), 409, "KELOMPOK_SUDAH_DITUGASKAN")
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000006"}), 409, "PROYEK_BELUM_TERBIT")
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-99", "kode_proyek": "PRJ-000001"}), 404, "KELOMPOK_TIDAK_DITEMUKAN")
+	if n, _ := e.terpakai("PRJ-000001"); n != 0 {
+		t.Fatalf("kuota PRJ-000001 harus kembali 0 setelah rollback, dapat %d", n)
+	}
+}
+
+// AC-5: 20 penugasan paralel untuk kuota terakhir → tepat satu berhasil.
+func TestAC5Paralel(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	for i := 0; i < 20; i++ {
+		e.db.Exec(`INSERT INTO kelompok VALUES (?, ?, 'DSN-001')`, fmt.Sprintf("PAR-%02d", i), "Paralel")
+	}
+	var wg sync.WaitGroup
+	hasil := make(chan envelope, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			hasil <- e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": fmt.Sprintf("PAR-%02d", i), "kode_proyek": "PRJ-000004"})
+		}(i)
+	}
+	wg.Wait()
+	close(hasil)
+	sukses, habis := 0, 0
+	for r := range hasil {
+		switch {
+		case r.Status == 201:
+			sukses++
+		case r.Error.Code == "KUOTA_HABIS":
+			habis++
+		default:
+			t.Errorf("respons tak terduga: %d %s", r.Status, r.Error.Code)
+		}
+	}
+	if sukses != 1 || habis != 19 {
+		t.Fatalf("ingin 1 sukses + 19 KUOTA_HABIS, dapat %d + %d", sukses, habis)
+	}
+	var aktif int64
+	e.db.Model(&models.Penugasan{}).Where("kode_proyek = 'PRJ-000004' AND status <> 'dibatalkan'").Count(&aktif)
+	if n, _ := e.terpakai("PRJ-000004"); n != 1 || aktif != 1 {
+		t.Fatalf("invarian terpakai=%d aktif=%d", n, aktif)
+	}
+}
+
+// AC-6, AC-7: pindah ke proyek penuh → 409 dan data utuh; batal mengembalikan kuota + riwayat beralasan.
+func TestAC6AC7PindahBatal(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
+	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000002"})
+	id := a.Penugasan.ID
+
+	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000002", "alasan": "minat kelompok berubah"}), 409, "KUOTA_HABIS")
+	var p models.Penugasan
+	e.db.Take(&p, id)
+	if n, _ := e.terpakai("PRJ-000001"); p.Status != "draf" || p.KodeProyek != "PRJ-000001" || n != 1 {
+		t.Fatalf("data lama harus utuh: %+v terpakai=%d", p, n)
+	}
+
+	r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000003", "alasan": "minat kelompok berubah"})
+	if r.Status != 200 {
+		t.Fatalf("pindah: %+v", r)
+	}
+	baru := decode[penugasan.Result](t, r).Penugasan.ID
+	if n, _ := e.terpakai("PRJ-000001"); n != 0 {
+		t.Fatalf("kuota proyek lama harus kembali, dapat %d", n)
+	}
+
+	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "pendek"}), 422, "VALIDASI_GAGAL")
+	if r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}); r.Status != 200 {
+		t.Fatalf("batal: %+v", r)
+	}
+	if n, _ := e.terpakai("PRJ-000003"); n != 0 {
+		t.Fatalf("batal harus mengembalikan kuota, dapat %d", n)
+	}
+	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}), 409, "PENUGASAN_TIDAK_AKTIF")
+
+	riw := decode[[]penugasan.RiwayatDetail](t, e.req("GET", fmt.Sprintf("/api/v1/penugasan/%d/riwayat", id), koor, nil, ""))
+	if len(riw) != 3 || riw[2].Aksi != "batal" || riw[2].Alasan == nil || *riw[2].Alasan != "kelompok mengundurkan diri" {
+		t.Fatalf("riwayat salah: %+v", riw)
+	}
+	if err := e.db.Exec(`UPDATE riwayat_penugasan SET alasan = 'ubah'`).Error; err == nil {
+		t.Fatal("riwayat harus menolak UPDATE")
+	}
+}
+
+// AC-8: CSV dengan baris salah → tidak ada yang tersimpan, semua baris bermasalah dilaporkan.
+func TestAC8Massal(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	r := e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-99,PRJ-000001\nKLP-01,PRJ-000003\nKLP-02,PRJ-000006\n")
+	expect(t, r, 422, "VALIDASI_GAGAL")
+	if len(r.Error.Rows) != 3 {
+		t.Fatalf("ingin 3 baris bermasalah, dapat %+v", r.Error.Rows)
+	}
+	var n int64
+	e.db.Model(&models.Penugasan{}).Count(&n)
+	if n != 0 {
+		t.Fatalf("tidak boleh ada penugasan tersimpan, ada %d", n)
+	}
+	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-02,PRJ-000001\nKLP-03,PRJ-000003\n")
+	if r.Status != 201 || decode[struct{ Jumlah int }](t, r).Jumlah != 3 {
+		t.Fatalf("massal sah: %+v %s", r, r.Data)
+	}
+	if n, st := e.terpakai("PRJ-000001"); n != 2 || st != "penuh" {
+		t.Fatalf("PRJ-000001 ingin 2 penuh, dapat %d %s", n, st)
+	}
+	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-04,PRJ-000001\n")
+	if len(r.Error.Rows) != 1 || !strings.Contains(r.Error.Rows[0].Reason, "kuota") {
+		t.Fatalf("kuota tidak cukup harus dilaporkan: %+v", r.Error)
+	}
+}
+
+// AC-9: draf tak terlihat mahasiswa/mitra; setelah diumumkan terlihat; mitra A tidak melihat proyek mitra B.
+func TestAC9Visibilitas(t *testing.T) {
+	e := setup(t)
+	koor, mhs, mitraA, mitraB, dsn := e.token("koordinator"), e.token("5099000001"), e.token("MTR-001"), e.token("MTR-002"), e.token("DSN-001")
+	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"})
+
+	expect(t, e.req("GET", "/api/v1/kelompok-saya/penugasan", mhs, nil, ""), 404, "PENUGASAN_TIDAK_DITEMUKAN")
+	if r := e.req("GET", "/api/v1/proyek/PRJ-000001/kelompok", mitraA, nil, ""); len(decode[[]penugasan.KelompokProyek](t, r)) != 0 {
+		t.Fatalf("mitra tidak boleh melihat draf: %s", r.Data)
+	}
+	if r := e.req("GET", "/api/v1/penugasan", dsn, nil, ""); len(decode[[]penugasan.Detail](t, r)) != 0 {
+		t.Fatal("dosen tidak boleh melihat draf")
+	}
+
+	if r := e.json("POST", "/api/v1/penugasan/umumkan", koor, nil); decode[struct{ Jumlah int }](t, r).Jumlah != 1 {
+		t.Fatalf("umumkan: %s", r.Data)
+	}
+	if r := e.req("GET", "/api/v1/kelompok-saya/penugasan", mhs, nil, ""); r.Status != 200 {
+		t.Fatalf("mahasiswa harus melihat setelah diumumkan: %+v", r)
+	}
+	r := e.req("GET", "/api/v1/proyek/PRJ-000001/kelompok", mitraA, nil, "")
+	if !strings.Contains(string(r.Data), "Andi Pratama") || strings.Contains(string(r.Data), "5099000001") {
+		t.Fatalf("mitra harus melihat nama tanpa NRP: %s", r.Data)
+	}
+	expect(t, e.req("GET", "/api/v1/proyek/PRJ-000001/kelompok", mitraB, nil, ""), 404, "PROYEK_TIDAK_DITEMUKAN")
+	if r := e.req("GET", "/api/v1/penugasan", dsn, nil, ""); len(decode[[]penugasan.Detail](t, r)) != 1 {
+		t.Fatal("dosen harus melihat bimbingannya setelah diumumkan")
+	}
+	if r := e.req("GET", "/api/v1/penugasan", e.token("DSN-002"), nil, ""); len(decode[[]penugasan.Detail](t, r)) != 0 {
+		t.Fatal("dosen lain tidak boleh melihat")
+	}
+}
+
+// AC-10: ekspor CSV sama dengan penugasan berlaku.
+func TestAC10Ekspor(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"})
+	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
+	e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", b.Penugasan.ID), koor, map[string]string{"alasan": "dibatalkan untuk tes"})
+	r := e.req("GET", "/api/v1/ekspor/penugasan.csv", koor, nil, "")
+	if got := string(r.Data); got != "kode_kelompok,kode_proyek\nKLP-02,PRJ-000003\n" {
+		t.Fatalf("ekspor: %q", got)
+	}
+	rekap := decode[[]models.Kelompok](t, e.req("GET", "/api/v1/rekap/kelompok-belum-ditugaskan", koor, nil, ""))
+	if len(rekap) != 3 {
+		t.Fatalf("ingin 3 kelompok belum ditugaskan, dapat %d", len(rekap))
+	}
+}
+
+func TestOtorisasiDanAlurProyek(t *testing.T) {
+	e := setup(t)
+	mhs, mitraA, mitraB, koor := e.token("5099000001"), e.token("MTR-001"), e.token("MTR-002"), e.token("koordinator")
+	expect(t, e.json("POST", "/api/v1/penugasan", mhs, map[string]string{}), 403, "AKSES_DITOLAK")
+	expect(t, e.req("GET", "/api/v1/rekap/proyek-bersisa", mitraA, nil, ""), 403, "AKSES_DITOLAK")
+	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "abc"}), 422, "VALIDASI_GAGAL")
+
+	r := e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}, "kuota_kelompok": 1})
+	if r.Status != 201 {
+		t.Fatalf("buat proyek: %+v %s", r, r.Data)
+	}
+	kode := decode[models.Proyek](t, r).KodeProyek
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraB, map[string]any{"kuota_kelompok": 2}), 404, "PROYEK_TIDAK_DITEMUKAN")
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil), 409, "STATUS_TIDAK_SESUAI")
+	e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil)
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"kuota_kelompok": 2}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{"alasan": "x"}), 422, "VALIDASI_GAGAL")
+	e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{"alasan": "deskripsi kurang rinci"})
+	if r := e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"deskripsi": "Pencatatan inventaris barang kantor beserta laporan."}); r.Status != 200 {
+		t.Fatalf("revisi setelah ditolak: %+v", r)
+	}
+	e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil)
+	e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil)
+	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": kode})
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"judul": "Judul Baru Proyek"}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
+	if r := e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"kuota_kelompok": 2}); decode[models.Proyek](t, r).Status != "terbit" {
+		t.Fatalf("menaikkan kuota proyek penuh harus kembali terbit: %s", r.Data)
+	}
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tutup", mitraA, nil), 409, "PROYEK_MASIH_DITUGASKAN")
+}
+
+func TestImporIdempotenDanPreferensi(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	csv := "kode_mitra,nama,kontak_email\nMTR-009,PT Baru,baru@contoh.example\nMTR-010,PT Salah,bukan-email\n"
+	r := e.csv("/api/v1/impor/mitra", koor, csv)
+	lap := decode[impor.Report](t, r)
+	if lap.Berhasil != 1 || len(lap.Gagal) != 1 || lap.Gagal[0].Line != 3 {
+		t.Fatalf("laporan impor: %+v", lap)
+	}
+	e.csv("/api/v1/impor/mitra", koor, strings.Replace(csv, "PT Baru", "PT Baru Sekali", 1))
+	var m models.Mitra
+	e.db.Take(&m, "kode_mitra = 'MTR-009'")
+	if m.Nama != "PT Baru Sekali" {
+		t.Fatalf("impor ulang harus memperbarui: %+v", m)
+	}
+	r = e.csv("/api/v1/impor/anggota", koor, "kode_kelompok,nrp,nama,angkatan\nKLP-02,5099000001,Andi Pratama,2023\n")
+	if decode[impor.Report](t, r).Berhasil != 1 {
+		t.Fatalf("impor anggota: %s", r.Data)
+	}
+	var kk string
+	e.db.Table("anggota_kelompok").Select("kode_kelompok").Where("nrp = '5099000001'").Take(&kk)
+	if kk != "KLP-02" {
+		t.Fatalf("NRP sama harus pindah kelompok, dapat %s", kk)
+	}
+
+	mhs := e.token("5099000003")
+	expect(t, e.json("PUT", "/api/v1/kelompok-saya/preferensi", mhs, map[string][]string{"kode_proyek": {"PRJ-000001", "PRJ-000006"}}), 409, "PROYEK_BELUM_TERBIT")
+	r = e.json("PUT", "/api/v1/kelompok-saya/preferensi", mhs, map[string][]string{"kode_proyek": {"PRJ-000003", "PRJ-000001"}})
+	if pr := decode[[]preferensi.Item](t, r); len(pr) != 2 || pr[0].KodeProyek != "PRJ-000003" || pr[0].Peringkat != 1 {
+		t.Fatalf("preferensi: %s", r.Data)
+	}
+}

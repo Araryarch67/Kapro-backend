@@ -1,0 +1,15 @@
+meta {
+  name: Umumkan
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/penugasan/umumkan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}

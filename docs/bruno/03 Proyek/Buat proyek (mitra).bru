@@ -1,0 +1,27 @@
+meta {
+  name: Buat proyek (mitra)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/proyek
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mitra}}
+}
+
+body:json {
+  {
+    "judul": "Aplikasi Inventaris Kantor",
+    "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+    "teknologi": [
+      "go",
+      "react"
+    ],
+    "kuota_kelompok": 2
+  }
+}

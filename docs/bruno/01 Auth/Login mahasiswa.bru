@@ -1,0 +1,26 @@
+meta {
+  name: Login mahasiswa
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "5099000001",
+    "password": "rahasia123"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.success) bru.setVar("token_mahasiswa", res.body.data.token);
+}
+
+docs {
+  Login sebagai mahasiswa; token disimpan ke variabel token_mahasiswa.
+}

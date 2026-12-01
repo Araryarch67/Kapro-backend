@@ -1,0 +1,15 @@
+meta {
+  name: Ajukan (mitra)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/ajukan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mitra}}
+}

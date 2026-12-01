@@ -1,0 +1,22 @@
+meta {
+  name: Tugaskan
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/penugasan
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:json {
+  {
+    "kode_kelompok": "KLP-01",
+    "kode_proyek": "PRJ-000001"
+  }
+}

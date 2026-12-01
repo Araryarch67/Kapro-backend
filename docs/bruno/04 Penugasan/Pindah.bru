@@ -1,0 +1,22 @@
+meta {
+  name: Pindah
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/pindah
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:json {
+  {
+    "kode_proyek": "PRJ-000003",
+    "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan."
+  }
+}

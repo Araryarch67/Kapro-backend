@@ -1,0 +1,26 @@
+meta {
+  name: Login dosen
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "DSN-001",
+    "password": "rahasia123"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.success) bru.setVar("token_dosen", res.body.data.token);
+}
+
+docs {
+  Login sebagai dosen; token disimpan ke variabel token_dosen.
+}

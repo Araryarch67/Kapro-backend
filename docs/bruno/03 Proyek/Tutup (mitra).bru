@@ -1,0 +1,15 @@
+meta {
+  name: Tutup (mitra)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/tutup
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mitra}}
+}

@@ -1,0 +1,15 @@
+meta {
+  name: Proyek bersisa kuota
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/rekap/proyek-bersisa
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}

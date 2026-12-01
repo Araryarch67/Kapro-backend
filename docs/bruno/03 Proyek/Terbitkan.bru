@@ -1,0 +1,15 @@
+meta {
+  name: Terbitkan
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}

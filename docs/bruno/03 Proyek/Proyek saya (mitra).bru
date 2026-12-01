@@ -1,0 +1,15 @@
+meta {
+  name: Proyek saya (mitra)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/proyek-saya
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mitra}}
+}

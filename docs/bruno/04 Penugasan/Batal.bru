@@ -1,0 +1,21 @@
+meta {
+  name: Batal
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/batal
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:json {
+  {
+    "alasan": "Kelompok mengundurkan diri dari proyek."
+  }
+}

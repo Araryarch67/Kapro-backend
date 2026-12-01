@@ -1,0 +1,15 @@
+meta {
+  name: Penugasan kelompok saya
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/kelompok-saya/penugasan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_mahasiswa}}
+}

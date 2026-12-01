@@ -1,0 +1,15 @@
+meta {
+  name: Riwayat penugasan
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/riwayat
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}

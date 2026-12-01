@@ -1,0 +1,15 @@
+meta {
+  name: Ekspor CSV penugasan
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/ekspor/penugasan.csv
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
