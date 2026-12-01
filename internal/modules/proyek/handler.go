@@ -10,7 +10,6 @@ import (
 
 type Handler struct{ Service *Service }
 
-// Create: POST /api/v1/proyek (mitra)
 func (h *Handler) Create(c *fiber.Ctx) error {
 	var req ProyekRequest
 	if err := response.ParseBody(c, &req); err != nil {
@@ -23,7 +22,6 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 	return response.Created(c, "Proyek dibuat sebagai draf", p)
 }
 
-// Update: PATCH /api/v1/proyek/:kode (mitra pemilik saat draf/ditolak, koordinator)
 func (h *Handler) Update(c *fiber.Ctx) error {
 	var req ProyekRequest
 	if err := response.ParseBody(c, &req); err != nil {
@@ -41,7 +39,6 @@ var transitionMessages = map[string]string{
 	"tolak": "Proyek dikembalikan untuk revisi", "tutup": "Proyek ditutup",
 }
 
-// Transition: POST /api/v1/proyek/:kode/{ajukan|terbitkan|tolak|tutup}
 func (h *Handler) Transition(action string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		var req AlasanRequest
@@ -58,7 +55,6 @@ func (h *Handler) Transition(action string) fiber.Handler {
 	}
 }
 
-// Katalog: GET /api/v1/proyek?teknologi=&kode_mitra=&q=&urut=&limit=&cursor=
 func (h *Handler) Katalog(c *fiber.Ctx) error {
 	q := KatalogQuery{KodeMitra: c.Query("kode_mitra"), Q: c.Query("q"), Urut: c.Query("urut"), Cursor: c.Query("cursor")}
 	if v := c.Query("limit"); v != "" {
@@ -78,7 +74,6 @@ func (h *Handler) Katalog(c *fiber.Ctx) error {
 	return response.List(c, "Katalog proyek", rows, page)
 }
 
-// Detail: GET /api/v1/proyek/:kode
 func (h *Handler) Detail(c *fiber.Ctx) error {
 	p, err := h.Service.Detail(c.UserContext(), middleware.CurrentUser(c), c.Params("kode"))
 	if err != nil {
@@ -87,7 +82,6 @@ func (h *Handler) Detail(c *fiber.Ctx) error {
 	return response.OK(c, "Detail proyek", p)
 }
 
-// Mine: GET /api/v1/proyek-saya (mitra)
 func (h *Handler) Mine(c *fiber.Ctx) error {
 	rows, err := h.Service.ListByMitra(c.UserContext(), middleware.CurrentUser(c).Code)
 	if err != nil {
@@ -96,7 +90,6 @@ func (h *Handler) Mine(c *fiber.Ctx) error {
 	return response.OK(c, "Proyek milik mitra", rows)
 }
 
-// Moderation: GET /api/v1/moderasi/proyek?status=diajukan (koordinator)
 func (h *Handler) Moderation(c *fiber.Ctx) error {
 	rows, err := h.Service.ListByStatus(c.UserContext(), c.Query("status", "diajukan"))
 	if err != nil {

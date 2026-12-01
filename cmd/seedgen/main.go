@@ -1,9 +1,3 @@
-// Command seedgen mengisi data uji besar untuk tantangan T4 (Performa).
-//
-//	DATABASE_URL=... go run ./cmd/seedgen -proyek 10000 -riwayat 60000
-//
-// Benih acak tetap (setseed) sehingga hasilnya dapat diulang. Data uji lama (berawalan GEN-) dihapus lalu
-// diisi ulang dalam SATU transaksi: gagal di tengah jalan tidak meninggalkan data setengah jadi.
 package main
 
 import (
@@ -31,7 +25,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := database.Migrate(gdb, db.Migrations); err != nil {
+	if err := database.Migrate(gdb, db.Migrations, os.Getenv("SEED_DATA") == "true"); err != nil {
 		log.Fatal(err)
 	}
 	nPenugasan := *nRiwayat / 3

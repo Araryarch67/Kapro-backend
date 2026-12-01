@@ -1,4 +1,3 @@
-// Command server menjalankan API KaPro.
 package main
 
 import (
@@ -11,6 +10,7 @@ import (
 	"github.com/Araryarch67/Kapro-backend/internal/app"
 	"github.com/Araryarch67/Kapro-backend/internal/config"
 	"github.com/Araryarch67/Kapro-backend/internal/database"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/auth"
 )
 
 func main() {
@@ -22,8 +22,13 @@ func main() {
 	if err != nil {
 		log.Fatal("membuka database: ", err)
 	}
-	if err := database.Migrate(gdb, db.Migrations); err != nil {
+	if err := database.Migrate(gdb, db.Migrations, cfg.SeedData); err != nil {
 		log.Fatal(err)
+	}
+	if cfg.KoordinatorPassword != "" {
+		if err := auth.EnsureKoordinator(gdb, cfg.KoordinatorPassword); err != nil {
+			log.Fatal("membuat akun koordinator: ", err)
+		}
 	}
 	server := app.New(gdb, app.Options{JWTSecret: cfg.JWTSecret, CORSOrigins: cfg.CORSOrigins, InitialPassword: cfg.InitialPassword})
 

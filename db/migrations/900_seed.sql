@@ -1,6 +1,3 @@
--- 900_seed.sql: data seed FIKTIF untuk demo dan pengembangan. Semua akun berkata sandi: rahasia123
--- (ganti kata sandi koordinator di server publik). Data besar T4: go run ./cmd/seedgen.
-
 INSERT INTO pengguna (username, password_hash, peran, nama) VALUES
   ('koordinator', '$2a$12$2uzoXtuVl78PXY8jrLaDt.dVdHtb8mRODCHMmQTr1bX1bErvnw8SK', 'koordinator', 'Koordinator Capstone'),
   ('MTR-001',     '$2a$12$2uzoXtuVl78PXY8jrLaDt.dVdHtb8mRODCHMmQTr1bX1bErvnw8SK', 'mitra', 'PT Nusantara Digital'),

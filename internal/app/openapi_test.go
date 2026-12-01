@@ -8,7 +8,6 @@ import (
 	"github.com/Araryarch67/Kapro-backend/api"
 )
 
-// BASE-07: setiap rute yang terpasang harus tercantum di openapi.yaml beserta metodenya, dan sebaliknya.
 func TestOpenAPISesuaiRute(t *testing.T) {
 	app := New(nil, Options{JWTSecret: secret, DisableLog: true})
 	spec := strings.ReplaceAll(string(api.OpenAPI), "\r\n", "\n")
@@ -37,7 +36,6 @@ func TestOpenAPISesuaiRute(t *testing.T) {
 	}
 }
 
-// pathBlock mengembalikan teks di bawah kunci path sampai path berikutnya.
 func pathBlock(spec, path string) string {
 	i := strings.Index(spec, "\n  "+path+":\n")
 	if i < 0 {

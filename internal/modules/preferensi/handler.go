@@ -10,7 +10,6 @@ import (
 
 type Handler struct{ Service *Service }
 
-// Mine: GET /api/v1/kelompok-saya/preferensi (mahasiswa)
 func (h *Handler) Mine(c *fiber.Ctx) error {
 	rows, err := h.Service.Mine(c.UserContext(), middleware.CurrentUser(c))
 	if err != nil {
@@ -19,7 +18,6 @@ func (h *Handler) Mine(c *fiber.Ctx) error {
 	return response.OK(c, "Preferensi kelompok", rows)
 }
 
-// Replace: PUT /api/v1/kelompok-saya/preferensi (mahasiswa)
 func (h *Handler) Replace(c *fiber.Ctx) error {
 	var req PreferensiRequest
 	if err := response.ParseBody(c, &req); err != nil {
@@ -35,7 +33,6 @@ func (h *Handler) Replace(c *fiber.Ctx) error {
 	return response.OK(c, "Preferensi disimpan", rows)
 }
 
-// Summary: GET /api/v1/rekap/preferensi (koordinator)
 func (h *Handler) Summary(c *fiber.Ctx) error {
 	rows, err := h.Service.Summary(c.UserContext())
 	if err != nil {
@@ -44,7 +41,6 @@ func (h *Handler) Summary(c *fiber.Ctx) error {
 	return response.OK(c, "Rekap preferensi kelompok", rows)
 }
 
-// Register memasang rute modul preferensi.
 func Register(r fiber.Router, db *gorm.DB) {
 	h := &Handler{Service: &Service{DB: db}}
 	mahasiswa := middleware.RequireRole(models.RoleMahasiswa)

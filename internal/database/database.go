@@ -1,5 +1,3 @@
-// Package database membuka koneksi GORM (pgx) ke PostgreSQL/Neon, menjalankan migrasi SQL berurutan,
-// dan menghitung jumlah query per permintaan (bukti bebas N+1 untuk T4).
 package database
 
 import (
@@ -8,7 +6,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"path"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -22,7 +22,6 @@ import (
 
 type ctxKey struct{}
 
-// WithCounter memasang penghitung query pada context permintaan.
 func WithCounter(ctx context.Context) (context.Context, *atomic.Int64) {
 	c := new(atomic.Int64)
 	return context.WithValue(ctx, ctxKey{}, c), c
@@ -52,19 +51,30 @@ func Open(url string) (*gorm.DB, error) {
 		return nil, err
 	}
 	cfg.Tracer = tracer{}
-	// Tanpa prepared statement tersimpan: aman untuk endpoint pooled Neon (PgBouncer mode transaksi).
+
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
 	sqlDB := stdlib.OpenDB(*cfg)
 	sqlDB.SetMaxOpenConns(20)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 	return gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
-		Logger:                 logger.Default.LogMode(logger.Silent), // error 500 dicatat oleh response.ErrorHandler
+		Logger:                 logger.Default.LogMode(logger.Silent),
 		SkipDefaultTransaction: true,
 	})
 }
 
-// Migrate menjalankan *.sql yang belum pernah dijalankan, berurutan menurut nama berkas, masing-masing dalam satu transaksi.
-func Migrate(db *gorm.DB, fsys fs.FS) error {
+func Migrate(db *gorm.DB, fsys fs.FS, withSeed bool) error {
+	return db.Connection(func(conn *gorm.DB) error {
+		if err := conn.Exec(`SELECT pg_advisory_lock(?)`, migrationLockID).Error; err != nil {
+			return err
+		}
+		defer conn.Exec(`SELECT pg_advisory_unlock(?)`, migrationLockID)
+		return migrate(conn, fsys, withSeed)
+	})
+}
+
+const migrationLockID = 3105
+
+func migrate(db *gorm.DB, fsys fs.FS, withSeed bool) error {
 	if err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (versi TEXT PRIMARY KEY, waktu TIMESTAMPTZ NOT NULL DEFAULT now())`).Error; err != nil {
 		return err
 	}
@@ -74,6 +84,9 @@ func Migrate(db *gorm.DB, fsys fs.FS) error {
 	}
 	sort.Strings(files)
 	for _, f := range files {
+		if !withSeed && strings.HasPrefix(path.Base(f), "9") {
+			continue
+		}
 		var n int64
 		if err := db.Raw(`SELECT count(*) FROM schema_migrations WHERE versi = ?`, f).Scan(&n).Error; err != nil {
 			return err
@@ -86,7 +99,6 @@ func Migrate(db *gorm.DB, fsys fs.FS) error {
 			return err
 		}
 		err = db.Transaction(func(tx *gorm.DB) error {
-			// Tanpa argumen agar dikirim lewat simple protocol (boleh banyak pernyataan sekaligus).
 			if err := tx.Exec(string(sqlText)).Error; err != nil {
 				return err
 			}
@@ -100,7 +112,6 @@ func Migrate(db *gorm.DB, fsys fs.FS) error {
 	return nil
 }
 
-// PgCode mengembalikan kode SQLSTATE PostgreSQL (mis. 23505) atau "".
 func PgCode(err error) string {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {

@@ -71,7 +71,16 @@ yang lama.
 
 Tanpa Docker: `DATABASE_URL=... JWT_SECRET=... go run ./cmd/server`.
 
-### Akun seed (fiktif, kata sandi `rahasia123`)
+### Data demo dan akun koordinator
+
+| Lingkungan | `.env` |
+|---|---|
+| Laptop / lokal | `SEED_DATA=true` → akun demo di bawah ikut dibuat |
+| Server publik / Neon | `SEED_DATA=false` dan `KOORDINATOR_PASSWORD=<minimal 12 karakter>` → hanya akun `koordinator` yang dibuat, data lain lewat impor CSV |
+
+`PASSWORD_AWAL` (minimal 8 karakter) wajib diisi; aplikasi menolak start bila kosong.
+
+### Akun demo (`SEED_DATA=true`, fiktif, kata sandi `rahasia123`)
 
 | Peran | Username |
 |---|---|
@@ -80,7 +89,7 @@ Tanpa Docker: `DATABASE_URL=... JWT_SECRET=... go run ./cmd/server`.
 | dosen | `DSN-001`, `DSN-002` |
 | mahasiswa | `5099000001` … `5099000008` |
 
-Akun hasil impor CSV memakai kata sandi awal `PASSWORD_AWAL`. **Ganti kata sandi seed di server publik.**
+Akun hasil impor CSV memakai kata sandi awal `PASSWORD_AWAL`. Jangan pernah memakai `SEED_DATA=true` di server publik.
 
 ## Impor CSV (M3-01)
 

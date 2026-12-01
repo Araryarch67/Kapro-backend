@@ -1,14 +1,13 @@
-// Package models berisi entitas tabel (GORM) yang dipakai bersama oleh modul.
 package models
 
 import (
 	"database/sql/driver"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Peran sesuai Kamus Data Bersama.
 const (
 	RoleMahasiswa   = "mahasiswa"
 	RoleDosen       = "dosen"
@@ -16,17 +15,25 @@ const (
 	RoleKoordinator = "koordinator"
 )
 
-// TextArray memetakan kolom TEXT[] PostgreSQL.
 type TextArray []string
 
-var pgMap = pgtype.NewMap()
+var (
+	pgMap   = pgtype.NewMap()
+	pgMapMu sync.Mutex
+)
 
-func (t *TextArray) Scan(src any) error { return pgMap.SQLScanner((*[]string)(t)).Scan(src) }
+func (t *TextArray) Scan(src any) error {
+	pgMapMu.Lock()
+	defer pgMapMu.Unlock()
+	return pgMap.SQLScanner((*[]string)(t)).Scan(src)
+}
 
 func (t TextArray) Value() (driver.Value, error) {
 	if t == nil {
 		t = TextArray{}
 	}
+	pgMapMu.Lock()
+	defer pgMapMu.Unlock()
 	buf, err := pgMap.Encode(pgtype.TextArrayOID, pgtype.TextFormatCode, []string(t), nil)
 	return string(buf), err
 }
@@ -69,7 +76,6 @@ type Proyek struct {
 
 func (Proyek) TableName() string { return "proyek" }
 
-// SelectProyek: proyek + nama mitra (JOIN) + sisa kuota dalam satu query, tanpa N+1.
 const SelectProyek = `SELECT p.*, m.nama AS nama_mitra, p.kuota_kelompok - p.terpakai AS sisa_kuota
 	FROM proyek p JOIN mitra m ON m.kode_mitra = p.kode_mitra `
 

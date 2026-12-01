@@ -55,7 +55,9 @@ services:
       # Kosong: memakai layanan "db" lokal di jaringan Compose.
       DATABASE_URL: ${DATABASE_URL:-postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable}
       JWT_SECRET: ${JWT_SECRET:?}
-      PASSWORD_AWAL: ${PASSWORD_AWAL:-}
+      PASSWORD_AWAL: ${PASSWORD_AWAL:?Isi PASSWORD_AWAL di .env (kata sandi awal akun hasil impor)}
+      KOORDINATOR_PASSWORD: ${KOORDINATOR_PASSWORD:-}
+      SEED_DATA: ${SEED_DATA:-false}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       TZ: Asia/Jakarta
     ports:

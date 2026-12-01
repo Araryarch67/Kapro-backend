@@ -10,10 +10,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// Register memasang rute publik modul auth pada router /api/v1.
 func Register(public fiber.Router, db *gorm.DB, issuer token.Issuer) {
 	h := &Handler{Service: &Service{DB: db, Issuer: issuer}}
-	// 5 percobaan login gagal per menit per IP + username → 429
+
 	public.Post("/auth/login", limiter.New(limiter.Config{
 		Max: 5, Expiration: time.Minute, SkipSuccessfulRequests: true,
 		KeyGenerator: func(c *fiber.Ctx) string {

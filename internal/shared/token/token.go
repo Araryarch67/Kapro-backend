@@ -1,4 +1,3 @@
-// Package token menerbitkan dan memverifikasi JWT HS256 (klaim: sub, peran, kode, iat, exp).
 package token
 
 import (
@@ -8,11 +7,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// User adalah identitas dari token; kepemilikan data selalu diambil dari sini, bukan dari parameter klien.
 type User struct {
 	ID   int64
-	Role string // mahasiswa | dosen | mitra | koordinator
-	Code string // nrp / kode_dosen / kode_mitra / username koordinator
+	Role string
+	Code string
 }
 
 type claims struct {

@@ -1,6 +1,3 @@
-// Uji beban katalog T4: k6 run --vus 20 --duration 60s --summary-export loadtest/results/katalog.json loadtest/katalog.js
-// Variabel: BASE_URL (bawaan http://127.0.0.1:8105 — pakai 127.0.0.1, bukan localhost, agar tidak tertunda IPv6),
-//           USERNAME / PASSWORD (bawaan akun mahasiswa seed).
 import http from 'k6/http';
 import { check } from 'k6';
 
@@ -19,7 +16,6 @@ export function setup() {
     { headers: { 'Content-Type': 'application/json' } });
   check(res, { 'login 200': (r) => r.status === 200 });
   const token = res.json('data.token');
-  // ambil cursor halaman dalam (± halaman 40 dengan limit 25) untuk campuran beban
   let cursor = '';
   for (let i = 0; i < 40; i++) {
     const page = http.get(`${BASE}/api/v1/proyek?limit=25${cursor ? `&cursor=${cursor}` : ''}`, { headers: { Authorization: `Bearer ${token}` } });

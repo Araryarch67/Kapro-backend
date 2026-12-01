@@ -17,7 +17,6 @@ const selectDetail = `SELECT pn.*, k.nama AS nama_kelompok, k.pembimbing, p.judu
 	FROM penugasan pn JOIN kelompok k ON k.kode_kelompok = pn.kode_kelompok
 	JOIN proyek p ON p.kode_proyek = pn.kode_proyek JOIN mitra m ON m.kode_mitra = p.kode_mitra `
 
-// List (M3-09): koordinator semua (filter status); dosen hanya kelompok bimbingannya yang sudah diumumkan.
 func (s *Service) List(ctx context.Context, u token.User, status string) ([]Detail, error) {
 	const order = " ORDER BY pn.waktu DESC, pn.id DESC"
 	db := s.DB.WithContext(ctx)
@@ -36,7 +35,6 @@ func (s *Service) List(ctx context.Context, u token.User, status string) ([]Deta
 	return out, db.Scan(&out).Error
 }
 
-// MyGroup (M3-09): penugasan kelompok mahasiswa (dari NRP di token), hanya setelah diumumkan.
 func (s *Service) MyGroup(ctx context.Context, u token.User) (*Detail, error) {
 	var out []Detail
 	err := s.DB.WithContext(ctx).Raw(selectDetail+`JOIN anggota_kelompok a ON a.kode_kelompok = pn.kode_kelompok
@@ -50,7 +48,6 @@ func (s *Service) MyGroup(ctx context.Context, u token.User) (*Detail, error) {
 	return &out[0], nil
 }
 
-// GroupsOfProject (M3-09): mitra pemilik (diumumkan saja, anggota hanya nama + angkatan, aturan 8) dan koordinator.
 func (s *Service) GroupsOfProject(ctx context.Context, u token.User, kode string) ([]KelompokProyek, error) {
 	var p models.Proyek
 	err := s.DB.WithContext(ctx).Select("kode_mitra").Where("kode_proyek = ?", kode).Take(&p).Error
@@ -75,10 +72,9 @@ func (s *Service) GroupsOfProject(ctx context.Context, u token.User, kode string
 const selectRiwayat = `SELECT r.*, pn.kode_kelompok, u.nama AS nama_oleh FROM riwayat_penugasan r
 	JOIN penugasan pn ON pn.id = r.penugasan_id JOIN pengguna u ON u.id = r.oleh `
 
-// History (M3-10): seluruh riwayat kelompok pemilik penugasan id, termasuk penugasan sebelum dipindah.
 func (s *Service) History(ctx context.Context, id int64) ([]RiwayatDetail, error) {
-	var kk string
-	err := s.DB.WithContext(ctx).Model(&models.Penugasan{}).Select("kode_kelompok").Where("id = ?", id).Take(&kk).Error
+	var kodeKelompok string
+	err := s.DB.WithContext(ctx).Model(&models.Penugasan{}).Select("kode_kelompok").Where("id = ?", id).Take(&kodeKelompok).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -86,7 +82,7 @@ func (s *Service) History(ctx context.Context, id int64) ([]RiwayatDetail, error
 		return nil, err
 	}
 	out := []RiwayatDetail{}
-	return out, s.DB.WithContext(ctx).Raw(selectRiwayat+"WHERE pn.kode_kelompok = ? ORDER BY r.waktu, r.id", kk).Scan(&out).Error
+	return out, s.DB.WithContext(ctx).Raw(selectRiwayat+"WHERE pn.kode_kelompok = ? ORDER BY r.waktu, r.id", kodeKelompok).Scan(&out).Error
 }
 
 type riwayatCursor struct {
@@ -94,7 +90,6 @@ type riwayatCursor struct {
 	ID    int64     `json:"i"`
 }
 
-// HistoryAll (M3-10): semua riwayat, keyset (waktu, id) DESC memakai ix_riwayat_waktu.
 func (s *Service) HistoryAll(ctx context.Context, limit int, cursor string) ([]RiwayatDetail, *pagination.Page, error) {
 	limit, ok := pagination.Limit(limit, 50, 200)
 	if !ok {
@@ -104,7 +99,7 @@ func (s *Service) HistoryAll(ctx context.Context, limit int, cursor string) ([]R
 	if err != nil {
 		return nil, nil, response.Validation("cursor tidak valid", map[string]string{"cursor": "tidak valid"})
 	}
-	if !found { // halaman pertama: pembanding nilai maksimum
+	if !found {
 		cur = riwayatCursor{Waktu: time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), ID: 1<<63 - 1}
 	}
 	var total int64

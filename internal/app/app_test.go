@@ -1,11 +1,5 @@
 package app
 
-// Tes integrasi HTTP + PostgreSQL. Butuh TEST_DATABASE_URL (mis. db_test Compose):
-//
-//	TEST_DATABASE_URL=postgres://capstone:...@127.0.0.1:5605/capstone_m3a_test?sslmode=disable go test ./...
-//
-// Tanpa variabel itu tes ini dilewati (skip).
-
 import (
 	"bytes"
 	"encoding/json"
@@ -14,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -23,6 +18,7 @@ import (
 	"github.com/Araryarch67/Kapro-backend/db"
 	"github.com/Araryarch67/Kapro-backend/internal/database"
 	"github.com/Araryarch67/Kapro-backend/internal/models"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/auth"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/impor"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/penugasan"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/preferensi"
@@ -72,7 +68,7 @@ func setup(t *testing.T) *env {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := database.Migrate(g, db.Migrations); err != nil {
+		if err := database.Migrate(g, db.Migrations, true); err != nil {
 			t.Fatal(err)
 		}
 		sharedDB = g
@@ -86,7 +82,6 @@ func setup(t *testing.T) *env {
 	return &env{t: t, db: sharedDB, app: New(sharedDB, Options{JWTSecret: secret, InitialPassword: "awal-123", DisableLog: true})}
 }
 
-// token membuat JWT untuk akun seed tanpa bcrypt (mempercepat tes).
 func (e *env) token(username string) string {
 	var p models.Pengguna
 	if err := e.db.Where("username = ?", username).Take(&p).Error; err != nil {
@@ -177,7 +172,6 @@ func TestHealthzDanEnvelope(t *testing.T) {
 	}
 }
 
-// AC-1: draf tidak muncul; setelah diterbitkan muncul.
 func TestAC1KatalogHanyaTerbit(t *testing.T) {
 	e := setup(t)
 	mhs, koor := e.token("5099000001"), e.token("koordinator")
@@ -185,7 +179,7 @@ func TestAC1KatalogHanyaTerbit(t *testing.T) {
 	if r.Meta.Pagination.Total != 4 {
 		t.Fatalf("total awal ingin 4, dapat %d", r.Meta.Pagination.Total)
 	}
-	expect(t, e.req("GET", "/api/v1/proyek/PRJ-000006", mhs, nil, ""), 404, "PROYEK_TIDAK_DITEMUKAN") // draf
+	expect(t, e.req("GET", "/api/v1/proyek/PRJ-000006", mhs, nil, ""), 404, "PROYEK_TIDAK_DITEMUKAN")
 	if r := e.json("POST", "/api/v1/proyek/PRJ-000005/terbitkan", koor, nil); r.Status != 200 {
 		t.Fatalf("terbitkan: %+v", r)
 	}
@@ -194,7 +188,6 @@ func TestAC1KatalogHanyaTerbit(t *testing.T) {
 	}
 }
 
-// AC-2: filter teknologi + kata kunci benar, paginasi keyset tanpa ganda/hilang, ≤ 2 query.
 func TestAC2FilterDanPaginasi(t *testing.T) {
 	e := setup(t)
 	mhs := e.token("5099000001")
@@ -232,7 +225,6 @@ func TestAC2FilterDanPaginasi(t *testing.T) {
 	expect(t, e.req("GET", "/api/v1/proyek?urut=judul;DROP", mhs, nil, ""), 422, "VALIDASI_GAGAL")
 }
 
-// AC-3, AC-4: kelompok sudah ditugaskan → 409; kuota 1 penuh → 409 KUOTA_HABIS.
 func TestAC3AC4Kuota(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
@@ -252,7 +244,6 @@ func TestAC3AC4Kuota(t *testing.T) {
 	}
 }
 
-// AC-5: 20 penugasan paralel untuk kuota terakhir → tepat satu berhasil.
 func TestAC5Paralel(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
@@ -291,7 +282,6 @@ func TestAC5Paralel(t *testing.T) {
 	}
 }
 
-// AC-6, AC-7: pindah ke proyek penuh → 409 dan data utuh; batal mengembalikan kuota + riwayat beralasan.
 func TestAC6AC7PindahBatal(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
@@ -333,7 +323,46 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	}
 }
 
-// AC-8: CSV dengan baris salah → tidak ada yang tersimpan, semua baris bermasalah dilaporkan.
+func TestPindahBersilanganParalel(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	e.json("PATCH", "/api/v1/proyek/PRJ-000001", koor, map[string]any{"kuota_kelompok": 3})
+	e.json("PATCH", "/api/v1/proyek/PRJ-000003", koor, map[string]any{"kuota_kelompok": 3})
+	a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
+	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"}))
+	ids := map[string]int64{"PRJ-000003": a.Penugasan.ID, "PRJ-000001": b.Penugasan.ID}
+	for round := 0; round < 10; round++ {
+		var wg sync.WaitGroup
+		results := make(chan envelope, 2)
+		for target, id := range ids {
+			wg.Add(1)
+			go func(target string, id int64) {
+				defer wg.Done()
+				results <- e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": target, "alasan": "uji pindah bersilangan"})
+			}(target, id)
+		}
+		wg.Wait()
+		close(results)
+		next := map[string]int64{}
+		for r := range results {
+			if r.Status != 200 {
+				t.Fatalf("putaran %d: %d %s", round, r.Status, r.Error.Code)
+			}
+			moved := decode[penugasan.Result](t, r).Penugasan
+			other := map[string]string{"PRJ-000001": "PRJ-000003", "PRJ-000003": "PRJ-000001"}[moved.KodeProyek]
+			next[other] = moved.ID
+		}
+		ids = next
+	}
+	for _, kode := range []string{"PRJ-000001", "PRJ-000003"} {
+		var aktif int64
+		e.db.Model(&models.Penugasan{}).Where("kode_proyek = ? AND status <> 'dibatalkan'", kode).Count(&aktif)
+		if n, _ := e.terpakai(kode); int64(n) != aktif || aktif != 1 {
+			t.Fatalf("%s: terpakai=%d aktif=%d", kode, n, aktif)
+		}
+	}
+}
+
 func TestAC8Massal(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
@@ -360,7 +389,6 @@ func TestAC8Massal(t *testing.T) {
 	}
 }
 
-// AC-9: draf tak terlihat mahasiswa/mitra; setelah diumumkan terlihat; mitra A tidak melihat proyek mitra B.
 func TestAC9Visibilitas(t *testing.T) {
 	e := setup(t)
 	koor, mhs, mitraA, mitraB, dsn := e.token("koordinator"), e.token("5099000001"), e.token("MTR-001"), e.token("MTR-002"), e.token("DSN-001")
@@ -393,7 +421,6 @@ func TestAC9Visibilitas(t *testing.T) {
 	}
 }
 
-// AC-10: ekspor CSV sama dengan penugasan berlaku.
 func TestAC10Ekspor(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
@@ -472,4 +499,39 @@ func TestImporIdempotenDanPreferensi(t *testing.T) {
 	if pr := decode[[]preferensi.Item](t, r); len(pr) != 2 || pr[0].KodeProyek != "PRJ-000003" || pr[0].Peringkat != 1 {
 		t.Fatalf("preferensi: %s", r.Data)
 	}
+}
+
+func TestTanpaSeedTidakAdaAkunDemo(t *testing.T) {
+	setup(t)
+	name := "kapro_tanpa_seed"
+	sharedDB.Exec("DROP DATABASE IF EXISTS " + name)
+	if err := sharedDB.Exec("CREATE DATABASE " + name).Error; err != nil {
+		t.Fatal(err)
+	}
+	freshURL, _ := url.Parse(os.Getenv("TEST_DATABASE_URL"))
+	freshURL.Path = "/" + name
+	fresh, err := database.Open(freshURL.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Migrate(fresh, db.Migrations, false); err != nil {
+		t.Fatal(err)
+	}
+	var users int64
+	fresh.Model(&models.Pengguna{}).Count(&users)
+	if users != 0 {
+		t.Fatalf("tanpa SEED_DATA tidak boleh ada akun, ada %d", users)
+	}
+	if err := auth.EnsureKoordinator(fresh, "kata-sandi-panjang-sekali"); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.EnsureKoordinator(fresh, "kata-sandi-lain-sekali"); err != nil {
+		t.Fatal(err)
+	}
+	app := New(fresh, Options{JWTSecret: secret, InitialPassword: "awal-123", DisableLog: true})
+	e := &env{t: t, app: app, db: fresh}
+	if r := e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "kata-sandi-panjang-sekali"}); r.Status != 200 {
+		t.Fatalf("login koordinator dari env: %+v", r)
+	}
+	expect(t, e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "rahasia123"}), 401, "KREDENSIAL_SALAH")
 }

@@ -50,6 +50,8 @@ func TestNormalizeKatalog(t *testing.T) {
 		{Q: strings.Repeat("x", 101)},
 		{Cursor: "rusak!"},
 		{Urut: "judul", Cursor: pagination.Encode(katalogCursor{Urut: "terbaru", Value: "2026-01-01T00:00:00Z", Kode: "PRJ-1"})},
+		{Urut: "terbaru", Cursor: pagination.Encode(katalogCursor{Urut: "terbaru", Value: "abc", Kode: "PRJ-1"})},
+		{Urut: "sisa_kuota", Cursor: pagination.Encode(katalogCursor{Urut: "sisa_kuota", Value: "1; DROP", Kode: "PRJ-1"})},
 	}
 	for _, b := range bad {
 		var e *response.Error

@@ -13,7 +13,6 @@ import (
 
 type importFunc func(context.Context, []byte) (*Report, error)
 
-// handle: POST /api/v1/impor/{jenis} (koordinator, multipart berkas=CSV)
 func handle(jenis string, run importFunc) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		data, err := csvreader.FromForm(c, "berkas")
@@ -28,7 +27,6 @@ func handle(jenis string, run importFunc) fiber.Handler {
 	}
 }
 
-// Register memasang rute modul impor pada router /api/v1 yang sudah terautentikasi.
 func Register(r fiber.Router, db *gorm.DB, initialPassword string) {
 	s := &Service{DB: db, InitialPassword: initialPassword}
 	g := r.Group("/impor", middleware.RequireRole(models.RoleKoordinator))

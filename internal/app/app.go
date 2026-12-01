@@ -1,4 +1,3 @@
-// Package app merakit aplikasi Fiber: middleware global, /healthz, /openapi.yaml, dan modul di /api/v1.
 package app
 
 import (
@@ -27,7 +26,7 @@ type Options struct {
 	JWTSecret       []byte
 	CORSOrigins     string
 	InitialPassword string
-	DisableLog      bool // untuk tes
+	DisableLog      bool
 }
 
 type health struct {
@@ -38,18 +37,17 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      "KaPro API",
 		ErrorHandler: response.ErrorHandler,
-		BodyLimit:    6 << 20, // CSV maks. 5 MB + overhead multipart
+		BodyLimit:    6 << 20,
 	})
 	app.Use(recover.New())
 	if !opt.DisableLog {
-		app.Use(logger.New()) // format bawaan tidak mencetak header Authorization
+		app.Use(logger.New())
 	}
 	if opt.CORSOrigins != "" {
 		app.Use(cors.New(cors.Config{AllowOrigins: opt.CORSOrigins, AllowHeaders: "Authorization, Content-Type"}))
 	}
 	app.Use(middleware.QueryCounter)
 
-	// BASE-09: proses hidup dan database terjangkau (batas 2 detik)
 	app.Get("/healthz", func(c *fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)
 		defer cancel()

@@ -1,4 +1,3 @@
-// Package rekap: rekap koordinator dan ekspor CSV penugasan (M3-11).
 package rekap
 
 import (
@@ -12,7 +11,6 @@ import (
 
 type Service struct{ DB *gorm.DB }
 
-// UnassignedGroups: kelompok tanpa penugasan aktif (draf/diumumkan).
 func (s *Service) UnassignedGroups(ctx context.Context) ([]models.Kelompok, error) {
 	out := []models.Kelompok{}
 	err := s.DB.WithContext(ctx).Raw(`SELECT k.* FROM kelompok k WHERE NOT EXISTS (
@@ -21,7 +19,6 @@ func (s *Service) UnassignedGroups(ctx context.Context) ([]models.Kelompok, erro
 	return out, err
 }
 
-// ProjectsWithQuota: proyek terbit yang masih bersisa kuota.
 func (s *Service) ProjectsWithQuota(ctx context.Context) ([]models.Proyek, error) {
 	out := []models.Proyek{}
 	err := s.DB.WithContext(ctx).Raw(models.SelectProyek +
@@ -29,7 +26,6 @@ func (s *Service) ProjectsWithQuota(ctx context.Context) ([]models.Proyek, error
 	return out, err
 }
 
-// ExportCSV: penugasan yang berlaku (draf + diumumkan) dengan kolom kode_kelompok,kode_proyek (AC-10).
 func (s *Service) ExportCSV(ctx context.Context) ([]byte, error) {
 	var rows []struct{ KodeKelompok, KodeProyek string }
 	if err := s.DB.WithContext(ctx).Raw(`SELECT kode_kelompok, kode_proyek FROM penugasan

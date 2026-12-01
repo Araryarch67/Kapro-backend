@@ -1,4 +1,3 @@
-// Package auth: login dengan bcrypt dan penerbitan JWT (BASE-01).
 package auth
 
 import (
@@ -21,7 +20,6 @@ const (
 
 var ErrInvalidCredentials = response.New(http.StatusUnauthorized, "KREDENSIAL_SALAH", "username atau kata sandi salah")
 
-// dummyHash dipakai saat username tidak ada agar waktu respons tidak membocorkan keberadaan akun.
 var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("dummy"), BcryptCost)
 
 type Service struct {
@@ -50,4 +48,14 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 		return nil, err
 	}
 	return &LoginResponse{Token: tok, TokenType: "Bearer", ExpiresAt: time.Now().Add(TokenTTL), User: u}, nil
+}
+
+func EnsureKoordinator(db *gorm.DB, password string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+	if err != nil {
+		return err
+	}
+	return db.Exec(`INSERT INTO pengguna (username, password_hash, peran, nama)
+		VALUES ('koordinator', ?, 'koordinator', 'Koordinator Capstone')
+		ON CONFLICT (username) DO NOTHING`, string(hash)).Error
 }

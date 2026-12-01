@@ -13,26 +13,22 @@ import (
 	"gorm.io/gorm"
 )
 
-// katalogCursor: posisi terakhir pada urutan tertentu (cursor terikat pada urut).
 type katalogCursor struct {
 	Urut  string `json:"u"`
 	Value string `json:"v"`
 	Kode  string `json:"k"`
 }
 
-// sortOptions: ORDER BY tetap dari daftar putih (aman dari injeksi) dan pembanding keyset tiap urutan.
 var sortOptions = map[string]struct{ order, key, cmp, cast string }{
 	"terbaru":    {"p.diterbitkan_pada DESC, p.kode_proyek DESC", "p.diterbitkan_pada", "<", "::timestamptz"},
 	"judul":      {"p.judul ASC, p.kode_proyek ASC", "p.judul", ">", "::text"},
 	"sisa_kuota": {"(p.kuota_kelompok - p.terpakai) DESC, p.kode_proyek DESC", "(p.kuota_kelompok - p.terpakai)", "<", "::int"},
 }
 
-// EscapeLike meng-escape % _ \ agar kata kunci dicari apa adanya di ILIKE.
 func EscapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-// NormalizeKatalog mengisi bawaan dan memvalidasi parameter katalog (dapat dites tanpa database).
 func NormalizeKatalog(q *KatalogQuery) (*katalogCursor, error) {
 	if q.Urut == "" {
 		q.Urut = "terbaru"
@@ -59,17 +55,30 @@ func NormalizeKatalog(q *KatalogQuery) (*katalogCursor, error) {
 	}
 	q.Teknologi = tech
 	cur, found, err := pagination.Decode[katalogCursor](q.Cursor)
-	if err != nil || (found && (cur.Urut != q.Urut || cur.Kode == "")) {
-		return nil, response.Validation("cursor rusak atau tidak cocok dengan urut", map[string]string{"cursor": "tidak valid"})
-	}
-	if !found {
+	if !found && err == nil {
 		return nil, nil
+	}
+	if err != nil || !cur.matches(q.Urut) {
+		return nil, response.Validation("cursor rusak atau tidak cocok dengan urut", map[string]string{"cursor": "tidak valid"})
 	}
 	return &cur, nil
 }
 
-// Katalog: proyek terbit dengan filter, kata kunci, urut, dan paginasi keyset.
-// Tepat 2 query (total + data); nama mitra lewat JOIN, sisa kuota dari kolom terpakai → bebas N+1.
+func (c katalogCursor) matches(urut string) bool {
+	if c.Urut != urut || c.Kode == "" {
+		return false
+	}
+	switch urut {
+	case "terbaru":
+		_, err := time.Parse(time.RFC3339Nano, c.Value)
+		return err == nil
+	case "sisa_kuota":
+		_, err := strconv.Atoi(c.Value)
+		return err == nil
+	}
+	return true
+}
+
 func (s *Service) Katalog(ctx context.Context, q KatalogQuery) ([]models.Proyek, *pagination.Page, error) {
 	cur, err := NormalizeKatalog(&q)
 	if err != nil {
@@ -78,13 +87,13 @@ func (s *Service) Katalog(ctx context.Context, q KatalogQuery) ([]models.Proyek,
 	filtered := func() *gorm.DB {
 		db := s.DB.WithContext(ctx).Table("proyek p").Where("p.status = 'terbit'")
 		if len(q.Teknologi) > 0 {
-			db = db.Where("p.teknologi && ?::text[]", models.TextArray(q.Teknologi)) // salah satu teknologi (OR, jawaban C3 no. 6), GIN
+			db = db.Where("p.teknologi && ?::text[]", models.TextArray(q.Teknologi))
 		}
 		if q.KodeMitra != "" {
 			db = db.Where("p.kode_mitra = ?", q.KodeMitra)
 		}
 		if q.Q != "" {
-			db = db.Where("(p.judul || ' ' || p.deskripsi) ILIKE ?", "%"+EscapeLike(q.Q)+"%") // indeks trigram
+			db = db.Where("(p.judul || ' ' || p.deskripsi) ILIKE ?", "%"+EscapeLike(q.Q)+"%")
 		}
 		return db
 	}

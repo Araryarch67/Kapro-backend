@@ -6,7 +6,6 @@ import (
 	"github.com/Araryarch67/Kapro-backend/internal/shared/validate"
 )
 
-// ProyekRequest: body POST (semua wajib) dan PATCH (yang dikirim saja) /api/v1/proyek.
 type ProyekRequest struct {
 	Judul         *string   `json:"judul"`
 	Deskripsi     *string   `json:"deskripsi"`
@@ -14,7 +13,6 @@ type ProyekRequest struct {
 	KuotaKelompok *int      `json:"kuota_kelompok"`
 }
 
-// Validate memangkas, menormalkan teknologi (huruf kecil, tanpa duplikat), dan mengembalikan kesalahan per kolom (E6).
 func (r *ProyekRequest) Validate(required bool) map[string]string {
 	errs := map[string]string{}
 	if r.Judul != nil {
@@ -63,12 +61,10 @@ func (r *ProyekRequest) Validate(required bool) map[string]string {
 	return errs
 }
 
-// AlasanRequest: body opsional untuk transisi status (wajib untuk tolak).
 type AlasanRequest struct {
 	Alasan string `json:"alasan"`
 }
 
-// KatalogQuery: parameter GET /api/v1/proyek.
 type KatalogQuery struct {
 	Teknologi []string
 	KodeMitra string

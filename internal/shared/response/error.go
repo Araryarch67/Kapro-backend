@@ -8,8 +8,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-// Error adalah error domain yang membawa status HTTP dan kode galat (tabel E3 proposal).
-// Modul mendefinisikan sentinel sendiri, mis. var ErrQuotaExhausted = response.Conflict("KUOTA_HABIS", "...").
 type Error struct {
 	Status  int
 	Code    string
@@ -18,7 +16,6 @@ type Error struct {
 	Rows    []RowError
 }
 
-// RowError melaporkan satu baris CSV yang bermasalah.
 type RowError struct {
 	Line   int    `json:"baris"`
 	Reason string `json:"alasan"`
@@ -26,13 +23,11 @@ type RowError struct {
 
 func (e *Error) Error() string { return e.Message }
 
-// Is: dua Error dianggap sama bila kodenya sama, sehingga errors.Is tetap jalan setelah WithMessage.
 func (e *Error) Is(target error) bool {
 	t, ok := target.(*Error)
 	return ok && t.Code == e.Code
 }
 
-// WithMessage menyalin error dengan pesan yang lebih spesifik, kode tetap.
 func (e *Error) WithMessage(message string) *Error {
 	c := *e
 	c.Message = message
@@ -46,12 +41,10 @@ func New(status int, code, message string) *Error {
 func NotFound(code, message string) *Error { return New(http.StatusNotFound, code, message) }
 func Conflict(code, message string) *Error { return New(http.StatusConflict, code, message) }
 
-// Validation: 422 VALIDASI_GAGAL dengan kesalahan per kolom.
 func Validation(message string, fields map[string]string) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "VALIDASI_GAGAL", Message: message, Fields: fields}
 }
 
-// ValidationRows: 422 VALIDASI_GAGAL dengan daftar baris CSV bermasalah.
 func ValidationRows(message string, rows []RowError) *Error {
 	return &Error{Status: http.StatusUnprocessableEntity, Code: "VALIDASI_GAGAL", Message: message, Rows: rows}
 }
@@ -68,7 +61,6 @@ var fiberCodes = map[int]string{
 	http.StatusTooManyRequests:       "TERLALU_BANYAK_PERMINTAAN",
 }
 
-// ErrorHandler dipasang di fiber.Config: semua error keluar sebagai ErrorBody.
 func ErrorHandler(c *fiber.Ctx, err error) error {
 	var e *Error
 	if !errors.As(err, &e) {
@@ -87,7 +79,6 @@ func ErrorHandler(c *fiber.Ctx, err error) error {
 	return Fail(c, e)
 }
 
-// Fail menulis Error sebagai ErrorBody.
 func Fail(c *fiber.Ctx, e *Error) error {
 	return c.Status(e.Status).JSON(ErrorBody{Success: false, Status: e.Status, Message: e.Message,
 		Error: ErrorDetail{Code: e.Code, Fields: e.Fields, Rows: e.Rows}})

@@ -1,10 +1,10 @@
-// Package csvreader membaca berkas CSV unggahan: header persis, UTF-8 (BOM diabaikan), maks. 5 MB.
 package csvreader
 
 import (
 	"bytes"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -15,11 +15,11 @@ import (
 const MaxSize = 5 << 20
 
 type Row struct {
-	Line int // nomor baris di berkas (header = baris 1)
-	Cols map[string]string
+	Line    int
+	Cols    map[string]string
+	Problem string
 }
 
-// Missing mengembalikan nama kolom pertama yang kosong, atau "".
 func (r Row) Missing(cols ...string) string {
 	for _, k := range cols {
 		if r.Cols[k] == "" {
@@ -29,7 +29,6 @@ func (r Row) Missing(cols ...string) string {
 	return ""
 }
 
-// FromForm mengambil isi berkas dari field multipart.
 func FromForm(c *fiber.Ctx, field string) ([]byte, error) {
 	fh, err := c.FormFile(field)
 	if err != nil {
@@ -46,12 +45,14 @@ func FromForm(c *fiber.Ctx, field string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// Read memeriksa header (kolom wajib lalu opsional, berurutan) dan mengembalikan baris yang sudah di-trim.
 func Read(data []byte, required []string, optional ...string) ([]Row, error) {
 	if len(data) > MaxSize {
 		return nil, response.Validation("Berkas CSV maksimal 5 MB", nil)
 	}
-	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
+	withoutBOM := bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	r := csv.NewReader(bytes.NewReader(withoutBOM))
+	r.FieldsPerRecord = -1
+
 	header, err := r.Read()
 	if err != nil {
 		return nil, response.Validation("Berkas CSV kosong atau rusak", nil)
@@ -59,13 +60,13 @@ func Read(data []byte, required []string, optional ...string) ([]Row, error) {
 	for i := range header {
 		header[i] = strings.ToLower(strings.TrimSpace(header[i]))
 	}
-	all := append(append([]string{}, required...), optional...)
-	if len(header) < len(required) || len(header) > len(all) || strings.Join(header, ",") != strings.Join(all[:len(header)], ",") {
+	if !validHeader(header, required, optional) {
 		return nil, response.Validation("Header CSV harus: "+strings.Join(required, ","), map[string]string{"header": strings.Join(header, ",")})
 	}
+
 	var rows []Row
 	for line := 2; ; line++ {
-		rec, err := r.Read()
+		record, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -73,8 +74,13 @@ func Read(data []byte, required []string, optional ...string) ([]Row, error) {
 			return nil, response.ValidationRows("Format CSV rusak", []response.RowError{{Line: line, Reason: err.Error()}})
 		}
 		row := Row{Line: line, Cols: map[string]string{}}
-		for i, h := range header {
-			row.Cols[h] = strings.TrimSpace(rec[i])
+		if len(record) != len(header) {
+			row.Problem = fmt.Sprintf("jumlah kolom %d, seharusnya %d", len(record), len(header))
+		}
+		for i, name := range header {
+			if i < len(record) {
+				row.Cols[name] = strings.TrimSpace(record[i])
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -82,4 +88,17 @@ func Read(data []byte, required []string, optional ...string) ([]Row, error) {
 		return nil, response.Validation("Berkas CSV tidak berisi data", nil)
 	}
 	return rows, nil
+}
+
+func validHeader(header, required, optional []string) bool {
+	allowed := append(append([]string{}, required...), optional...)
+	if len(header) < len(required) || len(header) > len(allowed) {
+		return false
+	}
+	for i, name := range header {
+		if name != allowed[i] {
+			return false
+		}
+	}
+	return true
 }

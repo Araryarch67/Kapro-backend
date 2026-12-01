@@ -21,7 +21,6 @@ type AlasanRequest struct {
 	Alasan string `json:"alasan"`
 }
 
-// Result: penugasan yang baru dibuat/dipindah beserta sisa kuota proyeknya.
 type Result struct {
 	Penugasan models.Penugasan `json:"penugasan"`
 	SisaKuota int16            `json:"sisa_kuota"`
@@ -31,7 +30,6 @@ type CountResponse struct {
 	Jumlah int64 `json:"jumlah"`
 }
 
-// Detail: penugasan beserta nama kelompok, pembimbing, judul proyek, dan mitra (satu query JOIN).
 type Detail struct {
 	models.Penugasan
 	NamaKelompok string `json:"nama_kelompok"`
@@ -41,14 +39,12 @@ type Detail struct {
 	NamaMitra    string `json:"nama_mitra"`
 }
 
-// RiwayatDetail: baris riwayat beserta kelompok dan nama pelaku.
 type RiwayatDetail struct {
 	models.RiwayatPenugasan
 	KodeKelompok string `json:"kode_kelompok"`
 	NamaOleh     string `json:"nama_oleh"`
 }
 
-// KelompokProyek: kelompok yang ditugaskan ke sebuah proyek; anggota dibentuk di SQL (json_agg) agar bebas N+1.
 type KelompokProyek struct {
 	KodeKelompok string          `json:"kode_kelompok"`
 	Nama         string          `json:"nama"`

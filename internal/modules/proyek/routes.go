@@ -7,7 +7,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Register memasang rute modul proyek pada router /api/v1 yang sudah terautentikasi.
 func Register(r fiber.Router, db *gorm.DB) {
 	h := &Handler{Service: &Service{DB: db}}
 	mitra := middleware.RequireRole(models.RoleMitra)

@@ -1,5 +1,3 @@
-// Package impor: impor CSV mitra, kelompok, dan anggota (M3-01). Idempoten (upsert berdasarkan kode/NRP);
-// baris valid disimpan dan baris salah dilaporkan (impor parsial sesuai kamus, berbeda dari penugasan massal).
 package impor
 
 import (
@@ -18,7 +16,7 @@ import (
 
 type Service struct {
 	DB              *gorm.DB
-	InitialPassword string // kata sandi awal akun baru hasil impor
+	InitialPassword string
 }
 
 type Report struct {
@@ -27,18 +25,16 @@ type Report struct {
 	Gagal    []response.RowError `json:"gagal"`
 }
 
-// spec mendeskripsikan satu jenis impor: kolom, kunci unik di berkas, dan cara menyimpan satu baris.
 type spec struct {
 	required []string
 	optional []string
 	key      string
-	// save mengembalikan alasan penolakan baris ("" = berhasil) atau error database.
+
 	save func(tx *gorm.DB, hash string, r csvreader.Row) (string, error)
 }
 
-// upsertUser membuat akun bila belum ada; false bila username sudah dipakai peran lain.
 func upsertUser(tx *gorm.DB, hash, username, role, nama string, updateName bool) (bool, error) {
-	set := "peran = pengguna.peran" // tidak mengubah apa pun, hanya agar RowsAffected = 1 bila peran sama
+	set := "peran = pengguna.peran"
 	if updateName {
 		set = "nama = EXCLUDED.nama"
 	}
@@ -52,7 +48,7 @@ func (s *Service) run(ctx context.Context, data []byte, sp spec) (*Report, error
 	if err != nil {
 		return nil, err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(s.InitialPassword), auth.BcryptCost) // sekali per impor, bukan per baris
+	hash, err := bcrypt.GenerateFromPassword([]byte(s.InitialPassword), auth.BcryptCost)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +59,10 @@ func (s *Service) run(ctx context.Context, data []byte, sp spec) (*Report, error
 	seen := map[string]int{}
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, r := range rows {
+			if r.Problem != "" {
+				fail(r.Line, r.Problem)
+				continue
+			}
 			if col := r.Missing(sp.required...); col != "" {
 				fail(r.Line, col+" kosong")
 				continue
@@ -91,7 +91,6 @@ func (s *Service) run(ctx context.Context, data []byte, sp spec) (*Report, error
 	return rep, nil
 }
 
-// Mitra: kode_mitra,nama,kontak_email → tabel mitra + akun mitra (username = kode_mitra).
 func (s *Service) Mitra(ctx context.Context, data []byte) (*Report, error) {
 	return s.run(ctx, data, spec{
 		required: []string{"kode_mitra", "nama", "kontak_email"}, key: "kode_mitra",
@@ -110,7 +109,6 @@ func (s *Service) Mitra(ctx context.Context, data []byte) (*Report, error) {
 	})
 }
 
-// Kelompok: kode_kelompok,nama,pembimbing → tabel kelompok + akun dosen (username = kode_dosen).
 func (s *Service) Kelompok(ctx context.Context, data []byte) (*Report, error) {
 	return s.run(ctx, data, spec{
 		required: []string{"kode_kelompok", "nama", "pembimbing"}, key: "kode_kelompok",
@@ -126,8 +124,6 @@ func (s *Service) Kelompok(ctx context.Context, data []byte) (*Report, error) {
 	})
 }
 
-// AngkatanFromNRP menurunkan angkatan dari NRP 10 digit (digit ke-5 dan ke-6 = tahun masuk, mis. 5053241013 → 2024),
-// sesuai jawaban wawancara C3 no. 7; nil bila tidak dapat diturunkan.
 func AngkatanFromNRP(nrp string) *int {
 	if len(nrp) != 10 {
 		return nil
@@ -140,8 +136,6 @@ func AngkatanFromNRP(nrp string) *int {
 	return &n
 }
 
-// Anggota: kode_kelompok,nrp,nama[,angkatan] → anggota_kelompok + akun mahasiswa (username = nrp).
-// NRP yang sama memperbarui data lama, termasuk pindah kelompok. Kolom angkatan opsional; bila kosong diturunkan dari NRP.
 func (s *Service) Anggota(ctx context.Context, data []byte) (*Report, error) {
 	return s.run(ctx, data, spec{
 		required: []string{"kode_kelompok", "nrp", "nama"}, optional: []string{"angkatan"}, key: "nrp",

@@ -1,4 +1,3 @@
-// Package preferensi: preferensi proyek kelompok (maks. 3, berperingkat) dan rekapnya (M3-12, opsional).
 package preferensi
 
 import (
@@ -13,32 +12,30 @@ import (
 
 type Service struct{ DB *gorm.DB }
 
-// groupOf: kelompok mahasiswa diambil dari NRP di token, bukan dari klien.
 func groupOf(db *gorm.DB, nrp string) (string, error) {
-	var kk string
-	err := db.Table("anggota_kelompok").Select("kode_kelompok").Where("nrp = ?", nrp).Take(&kk).Error
+	var kodeKelompok string
+	err := db.Table("anggota_kelompok").Select("kode_kelompok").Where("nrp = ?", nrp).Take(&kodeKelompok).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", penugasan.ErrGroupNotFound.WithMessage("anda belum terdaftar di kelompok mana pun")
 	}
-	return kk, err
+	return kodeKelompok, err
 }
 
 func (s *Service) Mine(ctx context.Context, u token.User) ([]Item, error) {
 	db := s.DB.WithContext(ctx)
-	kk, err := groupOf(db, u.Code)
+	kodeKelompok, err := groupOf(db, u.Code)
 	if err != nil {
 		return nil, err
 	}
 	out := []Item{}
 	err = db.Raw(`SELECT pr.kode_proyek, p.judul, pr.peringkat FROM preferensi pr JOIN proyek p ON p.kode_proyek = pr.kode_proyek
-		WHERE pr.kode_kelompok = ? ORDER BY pr.peringkat`, kk).Scan(&out).Error
+		WHERE pr.kode_kelompok = ? ORDER BY pr.peringkat`, kodeKelompok).Scan(&out).Error
 	return out, err
 }
 
-// Replace mengganti seluruh preferensi kelompok dalam satu transaksi; hanya proyek terbit (aturan 11).
 func (s *Service) Replace(ctx context.Context, u token.User, kodeProyek []string) ([]Item, error) {
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		kk, err := groupOf(tx, u.Code)
+		kodeKelompok, err := groupOf(tx, u.Code)
 		if err != nil {
 			return err
 		}
@@ -52,11 +49,11 @@ func (s *Service) Replace(ctx context.Context, u token.User, kodeProyek []string
 				return penugasan.ErrProjectNotPublished
 			}
 		}
-		if err := tx.Exec(`DELETE FROM preferensi WHERE kode_kelompok = ?`, kk).Error; err != nil {
+		if err := tx.Exec(`DELETE FROM preferensi WHERE kode_kelompok = ?`, kodeKelompok).Error; err != nil {
 			return err
 		}
-		for i, kp := range kodeProyek {
-			if err := tx.Exec(`INSERT INTO preferensi (kode_kelompok, kode_proyek, peringkat) VALUES (?, ?, ?)`, kk, kp, i+1).Error; err != nil {
+		for i, kode := range kodeProyek {
+			if err := tx.Exec(`INSERT INTO preferensi (kode_kelompok, kode_proyek, peringkat) VALUES (?, ?, ?)`, kodeKelompok, kode, i+1).Error; err != nil {
 				return err
 			}
 		}
@@ -68,7 +65,6 @@ func (s *Service) Replace(ctx context.Context, u token.User, kodeProyek []string
 	return s.Mine(ctx, u)
 }
 
-// Summary: rekap preferensi semua kelompok untuk koordinator.
 func (s *Service) Summary(ctx context.Context) ([]Summary, error) {
 	out := []Summary{}
 	err := s.DB.WithContext(ctx).Raw(`SELECT k.kode_kelompok, k.nama,

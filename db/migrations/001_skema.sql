@@ -1,9 +1,8 @@
--- 001_skema.sql: tabel, constraint, dan indeks dasar KaPro (Modul 3-A).
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE TABLE pengguna (
   id            BIGSERIAL PRIMARY KEY,
-  username      TEXT NOT NULL UNIQUE,  -- nrp / kode_dosen / kode_mitra / akun koordinator
+  username      TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   peran         TEXT NOT NULL CHECK (peran IN ('mahasiswa','dosen','mitra','koordinator')),
   nama          TEXT NOT NULL
@@ -40,13 +39,13 @@ CREATE INDEX ix_proyek_mitra ON proyek (kode_mitra);
 CREATE TABLE kelompok (
   kode_kelompok TEXT PRIMARY KEY,
   nama          TEXT NOT NULL,
-  pembimbing    TEXT NOT NULL            -- kode_dosen
+  pembimbing    TEXT NOT NULL
 );
 CREATE INDEX ix_kelompok_pembimbing ON kelompok (pembimbing);
 
 CREATE TABLE anggota_kelompok (
   kode_kelompok TEXT NOT NULL REFERENCES kelompok(kode_kelompok),
-  nrp           TEXT NOT NULL UNIQUE,    -- satu mahasiswa satu kelompok
+  nrp           TEXT NOT NULL UNIQUE,
   nama          TEXT NOT NULL,
   angkatan      SMALLINT,
   PRIMARY KEY (kode_kelompok, nrp)
@@ -62,7 +61,6 @@ CREATE TABLE penugasan (
   waktu           TIMESTAMPTZ NOT NULL DEFAULT now(),
   alasan          TEXT
 );
--- aturan 2: satu kelompok paling banyak satu penugasan aktif
 CREATE UNIQUE INDEX uq_penugasan_aktif ON penugasan (kode_kelompok)
   WHERE status IN ('draf','diumumkan');
 CREATE INDEX ix_penugasan_proyek ON penugasan (kode_proyek) WHERE status <> 'dibatalkan';
@@ -79,7 +77,6 @@ CREATE TABLE riwayat_penugasan (
 );
 CREATE INDEX ix_riwayat_penugasan ON riwayat_penugasan (penugasan_id, waktu DESC);
 CREATE INDEX ix_riwayat_waktu ON riwayat_penugasan (waktu DESC, id DESC);
--- aturan 10: riwayat hanya bertambah
 CREATE FUNCTION tolak_ubah_riwayat() RETURNS trigger LANGUAGE plpgsql AS
 $$ BEGIN RAISE EXCEPTION 'riwayat_penugasan hanya bertambah'; END $$;
 CREATE TRIGGER trg_riwayat_hanya_tambah BEFORE UPDATE OR DELETE ON riwayat_penugasan

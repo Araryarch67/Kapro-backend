@@ -19,7 +19,6 @@ func paramID(c *fiber.Ctx) (int64, error) {
 	return id, nil
 }
 
-// Assign: POST /api/v1/penugasan (koordinator)
 func (h *Handler) Assign(c *fiber.Ctx) error {
 	var req TugaskanRequest
 	if err := response.ParseBody(c, &req); err != nil {
@@ -32,7 +31,6 @@ func (h *Handler) Assign(c *fiber.Ctx) error {
 	return response.Created(c, "Kelompok ditugaskan (draf)", res)
 }
 
-// Move: POST /api/v1/penugasan/:id/pindah (koordinator)
 func (h *Handler) Move(c *fiber.Ctx) error {
 	id, err := paramID(c)
 	if err != nil {
@@ -49,7 +47,6 @@ func (h *Handler) Move(c *fiber.Ctx) error {
 	return response.OK(c, "Penugasan dipindahkan", res)
 }
 
-// Cancel: POST /api/v1/penugasan/:id/batal (koordinator)
 func (h *Handler) Cancel(c *fiber.Ctx) error {
 	id, err := paramID(c)
 	if err != nil {
@@ -66,7 +63,6 @@ func (h *Handler) Cancel(c *fiber.Ctx) error {
 	return response.OK(c, "Penugasan dibatalkan", res)
 }
 
-// Bulk: POST /api/v1/penugasan/massal (koordinator, multipart berkas=CSV kode_kelompok,kode_proyek)
 func (h *Handler) Bulk(c *fiber.Ctx) error {
 	data, err := csvreader.FromForm(c, "berkas")
 	if err != nil {
@@ -79,7 +75,6 @@ func (h *Handler) Bulk(c *fiber.Ctx) error {
 	return response.Created(c, "Penugasan massal tersimpan", CountResponse{Jumlah: int64(n)})
 }
 
-// Announce: POST /api/v1/penugasan/umumkan (koordinator)
 func (h *Handler) Announce(c *fiber.Ctx) error {
 	n, err := h.Service.Announce(c.UserContext(), middleware.CurrentUser(c))
 	if err != nil {
@@ -88,7 +83,6 @@ func (h *Handler) Announce(c *fiber.Ctx) error {
 	return response.OK(c, "Penugasan draf diumumkan", CountResponse{Jumlah: n})
 }
 
-// List: GET /api/v1/penugasan?status= (koordinator semua; dosen bimbingan yang diumumkan)
 func (h *Handler) List(c *fiber.Ctx) error {
 	rows, err := h.Service.List(c.UserContext(), middleware.CurrentUser(c), c.Query("status"))
 	if err != nil {
@@ -97,7 +91,6 @@ func (h *Handler) List(c *fiber.Ctx) error {
 	return response.OK(c, "Daftar penugasan", rows)
 }
 
-// MyGroup: GET /api/v1/kelompok-saya/penugasan (mahasiswa)
 func (h *Handler) MyGroup(c *fiber.Ctx) error {
 	res, err := h.Service.MyGroup(c.UserContext(), middleware.CurrentUser(c))
 	if err != nil {
@@ -106,7 +99,6 @@ func (h *Handler) MyGroup(c *fiber.Ctx) error {
 	return response.OK(c, "Penugasan kelompok Anda", res)
 }
 
-// GroupsOfProject: GET /api/v1/proyek/:kode/kelompok (mitra pemilik, koordinator)
 func (h *Handler) GroupsOfProject(c *fiber.Ctx) error {
 	rows, err := h.Service.GroupsOfProject(c.UserContext(), middleware.CurrentUser(c), c.Params("kode"))
 	if err != nil {
@@ -115,7 +107,6 @@ func (h *Handler) GroupsOfProject(c *fiber.Ctx) error {
 	return response.OK(c, "Kelompok pada proyek", rows)
 }
 
-// History: GET /api/v1/penugasan/:id/riwayat (koordinator)
 func (h *Handler) History(c *fiber.Ctx) error {
 	id, err := paramID(c)
 	if err != nil {
@@ -128,7 +119,6 @@ func (h *Handler) History(c *fiber.Ctx) error {
 	return response.OK(c, "Riwayat penugasan kelompok", rows)
 }
 
-// HistoryAll: GET /api/v1/riwayat-penugasan?limit=&cursor= (koordinator)
 func (h *Handler) HistoryAll(c *fiber.Ctx) error {
 	limit, err := strconv.Atoi(c.Query("limit", "0"))
 	if err != nil {

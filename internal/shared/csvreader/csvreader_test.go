@@ -17,6 +17,10 @@ func TestRead(t *testing.T) {
 	if _, err := Read([]byte("nrp,kode_kelompok,nama\nx,y,z\n"), cols); err == nil {
 		t.Error("urutan header salah seharusnya ditolak")
 	}
+	rows, err = Read([]byte("kode_kelompok,nrp,nama\nK1,1,A,lebih\nK1,2\nK1,3,C\n"), cols)
+	if err != nil || len(rows) != 3 || rows[0].Problem == "" || rows[1].Problem == "" || rows[2].Problem != "" {
+		t.Errorf("jumlah kolom salah harus ditandai per baris: %+v %v", rows, err)
+	}
 	if _, err := Read([]byte("kode_kelompok,nrp,nama\n\"rusak,1,2\n"), cols); err == nil {
 		t.Error("kutip tidak tertutup seharusnya ditolak")
 	}

@@ -1,4 +1,3 @@
-// Package proyek: proyek mitra, moderasi koordinator, dan katalog (M3-02, M3-03, M3-04).
 package proyek
 
 import (
@@ -30,7 +29,6 @@ func (s *Service) Create(ctx context.Context, u token.User, req ProyekRequest) (
 	return &p, nil
 }
 
-// lock mengambil baris proyek FOR UPDATE; mitra hanya boleh menyentuh proyeknya sendiri.
 func lock(tx *gorm.DB, u token.User, kode string) (*models.Proyek, error) {
 	var p models.Proyek
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("kode_proyek = ?", kode).Take(&p).Error
@@ -41,7 +39,7 @@ func lock(tx *gorm.DB, u token.User, kode string) (*models.Proyek, error) {
 		return nil, err
 	}
 	if u.Role == models.RoleMitra && p.KodeMitra != u.Code {
-		return nil, ErrNotFound // jangan bocorkan keberadaan proyek mitra lain
+		return nil, ErrNotFound
 	}
 	return &p, nil
 }
@@ -55,7 +53,6 @@ func get(db *gorm.DB, kode string) (*models.Proyek, error) {
 	return &p, err
 }
 
-// Update: mitra hanya saat draf/ditolak (revisi); judul terkunci bila ada penugasan aktif; kuota ≥ terpakai (aturan 9).
 func (s *Service) Update(ctx context.Context, u token.User, kode string, req ProyekRequest) (*models.Proyek, error) {
 	if errs := req.Validate(false); len(errs) > 0 {
 		return nil, response.Validation("Masukan proyek tidak valid", errs)
@@ -76,7 +73,7 @@ func (s *Service) Update(ctx context.Context, u token.User, kode string, req Pro
 		case req.KuotaKelompok != nil && int16(*req.KuotaKelompok) < p.Terpakai:
 			return ErrQuotaBelowActive
 		}
-		changes := map[string]any{} // GORM Updates hanya menerima map atau struct
+		changes := map[string]any{}
 		if req.Judul != nil {
 			changes["judul"] = *req.Judul
 		}
@@ -89,7 +86,7 @@ func (s *Service) Update(ctx context.Context, u token.User, kode string, req Pro
 		if req.KuotaKelompok != nil {
 			kuota := int16(*req.KuotaKelompok)
 			changes["kuota_kelompok"] = kuota
-			if p.Status == "terbit" || p.Status == "penuh" { // status penuh mengikuti kuota baru
+			if p.Status == "terbit" || p.Status == "penuh" {
 				changes["status"] = "terbit"
 				if p.Terpakai == kuota {
 					changes["status"] = "penuh"
@@ -107,7 +104,6 @@ func (s *Service) Update(ctx context.Context, u token.User, kode string, req Pro
 	return result, err
 }
 
-// Transition menjalankan perubahan status: ajukan, terbitkan, tolak, tutup.
 func (s *Service) Transition(ctx context.Context, u token.User, kode, action, alasan string) (*models.Proyek, error) {
 	reason, err := validate.Reason(alasan, action == "tolak")
 	if err != nil {
@@ -122,7 +118,7 @@ func (s *Service) Transition(ctx context.Context, u token.User, kode, action, al
 		invalid := ErrInvalidStatus.WithMessage(fmt.Sprintf("proyek berstatus %s tidak dapat di-%s", p.Status, action))
 		changes := map[string]any{}
 		switch action {
-		case "ajukan": // draf atau ditolak (revisi, jawaban wawancara C3 no. 6) → diajukan
+		case "ajukan":
 			if p.Status != "draf" && p.Status != "ditolak" {
 				return invalid
 			}
@@ -131,13 +127,13 @@ func (s *Service) Transition(ctx context.Context, u token.User, kode, action, al
 			if p.Status != "diajukan" {
 				return invalid
 			}
-			changes["status"], changes["diterbitkan_pada"] = "terbit", time.Now()
+			changes["status"], changes["diterbitkan_pada"], changes["alasan_penolakan"] = "terbit", time.Now(), nil
 		case "tolak":
 			if p.Status != "diajukan" {
 				return invalid
 			}
 			changes["status"], changes["alasan_penolakan"] = "ditolak", *reason
-		case "tutup": // ditutup oleh mitra (jawaban wawancara C3 no. 7)
+		case "tutup":
 			if p.Status == "ditutup" {
 				return invalid
 			}
@@ -155,7 +151,6 @@ func (s *Service) Transition(ctx context.Context, u token.User, kode, action, al
 	return result, err
 }
 
-// Detail: proyek draf/diajukan/ditolak hanya untuk koordinator dan mitra pemilik; lainnya 404 agar tidak bocor.
 func (s *Service) Detail(ctx context.Context, u token.User, kode string) (*models.Proyek, error) {
 	p, err := get(s.DB.WithContext(ctx), kode)
 	if err != nil {
@@ -169,7 +164,6 @@ func (s *Service) Detail(ctx context.Context, u token.User, kode string) (*model
 	return p, nil
 }
 
-// ListByMitra: semua proyek milik mitra (semua status).
 func (s *Service) ListByMitra(ctx context.Context, kodeMitra string) ([]models.Proyek, error) {
 	out := []models.Proyek{}
 	err := s.DB.WithContext(ctx).Raw(models.SelectProyek+"WHERE p.kode_mitra = ? ORDER BY p.dibuat_pada DESC, p.kode_proyek", kodeMitra).Scan(&out).Error
@@ -178,7 +172,6 @@ func (s *Service) ListByMitra(ctx context.Context, kodeMitra string) ([]models.P
 
 var validStatus = map[string]bool{"draf": true, "diajukan": true, "terbit": true, "ditolak": true, "penuh": true, "ditutup": true}
 
-// ListByStatus: antrean moderasi koordinator (bawaan diajukan).
 func (s *Service) ListByStatus(ctx context.Context, status string) ([]models.Proyek, error) {
 	if !validStatus[status] {
 		return nil, response.Validation("status tidak dikenal", map[string]string{"status": "draf | diajukan | terbit | ditolak | penuh | ditutup"})

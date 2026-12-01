@@ -7,7 +7,6 @@ import (
 
 type Handler struct{ Service *Service }
 
-// Login: POST /api/v1/auth/login
 func (h *Handler) Login(c *fiber.Ctx) error {
 	var req LoginRequest
 	if err := response.ParseBody(c, &req); err != nil {
