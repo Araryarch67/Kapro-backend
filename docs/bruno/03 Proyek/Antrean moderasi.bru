@@ -13,3 +13,54 @@ get {
 auth:bearer {
   token: {{token_koordinator}}
 }
+
+example {
+  name: 200 OK
+  description: Daftar proyek berdasarkan status moderasi
+
+  request: {
+    url: {{baseUrl}}/api/v1/moderasi/proyek?status=diajukan
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Antrean moderasi proyek",
+          "data": [
+            {
+              "kode_proyek": "PRJ-000007",
+              "kode_mitra": "MTR-001",
+              "judul": "Aplikasi Inventaris Kantor",
+              "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+              "teknologi": [
+                "go",
+                "react"
+              ],
+              "kuota_kelompok": 1,
+              "terpakai": 0,
+              "sisa_kuota": 1,
+              "status": "diajukan",
+              "dibuat_pada": "2026-12-08T05:00:00+07:00"
+            }
+          ]
+        }
+      '''
+    }
+  }
+}

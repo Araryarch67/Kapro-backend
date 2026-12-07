@@ -24,3 +24,97 @@ script:post-response {
 docs {
   Login sebagai dosen; token disimpan ke variabel token_dosen.
 }
+
+example {
+  name: 200 OK
+  description: Login berhasil sebagai dosen
+
+  request: {
+    url: {{baseUrl}}/api/v1/auth/login
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "username": "DSN-001",
+        "password": "rahasia123"
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Login berhasil",
+          "data": {
+            "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "token_type": "Bearer",
+            "expires_at": "2026-12-09T05:00:00+07:00",
+            "user": {
+              "id": 5,
+              "username": "DSN-001",
+              "peran": "dosen",
+              "nama": "Dosen Pembimbing Satu"
+            }
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 401 Unauthorized
+  description: Username atau kata sandi salah
+
+  request: {
+    url: {{baseUrl}}/api/v1/auth/login
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "username": "DSN-001",
+        "password": "rahasia123"
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 401
+      text: Unauthorized
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 401,
+          "message": "username atau kata sandi salah",
+          "error": {
+            "code": "KREDENSIAL_SALAH"
+          }
+        }
+      '''
+    }
+  }
+}

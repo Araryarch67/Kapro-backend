@@ -17,3 +17,42 @@ auth:bearer {
 body:multipart-form {
   berkas: @file(contoh/anggota.csv)
 }
+
+example {
+  name: 200 OK
+  description: Laporan impor anggota kelompok (idempoten, parsial)
+
+  request: {
+    url: {{baseUrl}}/api/v1/impor/anggota
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Impor selesai",
+          "data": {
+            "diproses": 8,
+            "berhasil": 8,
+            "gagal": []
+          }
+        }
+      '''
+    }
+  }
+}

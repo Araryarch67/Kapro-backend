@@ -13,3 +13,87 @@ get {
 auth:bearer {
   token: {{token_mahasiswa}}
 }
+
+example {
+  name: 200 OK
+  description: Penugasan kelompok mahasiswa setelah diumumkan
+
+  request: {
+    url: {{baseUrl}}/api/v1/kelompok-saya/penugasan
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Penugasan kelompok",
+          "data": {
+            "id": 1,
+            "kode_kelompok": "KLP-01",
+            "kode_proyek": "PRJ-000001",
+            "status": "diumumkan",
+            "ditetapkan_oleh": 1,
+            "waktu": "2026-12-08T05:10:00+07:00",
+            "nama_kelompok": "Kelompok Elang",
+            "pembimbing": "DSN-001",
+            "judul_proyek": "Sistem Antrean Puskesmas",
+            "kode_mitra": "MTR-001",
+            "nama_mitra": "PT Nusantara Digital"
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 404 Not Found
+  description: Belum ada penugasan yang diumumkan untuk kelompok ini
+
+  request: {
+    url: {{baseUrl}}/api/v1/kelompok-saya/penugasan
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 404
+      text: Not Found
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 404,
+          "message": "penugasan tidak ditemukan",
+          "error": {
+            "code": "PENUGASAN_TIDAK_DITEMUKAN"
+          }
+        }
+      '''
+    }
+  }
+}

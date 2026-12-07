@@ -19,3 +19,93 @@ body:json {
     "alasan": "Kelompok mengundurkan diri dari proyek."
   }
 }
+
+example {
+  name: 200 OK
+  description: Penugasan dibatalkan dan kuota proyek dikembalikan
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/batal
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "alasan": "Kelompok mengundurkan diri dari proyek."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Penugasan dibatalkan",
+          "data": {
+            "id": 1,
+            "kode_kelompok": "KLP-01",
+            "kode_proyek": "PRJ-000001",
+            "status": "dibatalkan",
+            "ditetapkan_oleh": 1,
+            "waktu": "2026-12-08T05:10:00+07:00",
+            "alasan": "Kelompok mengundurkan diri dari proyek."
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 409 Conflict
+  description: Penugasan sudah dibatalkan sebelumnya
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/batal
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "alasan": "Kelompok mengundurkan diri dari proyek."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 409
+      text: Conflict
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 409,
+          "message": "penugasan sudah dibatalkan",
+          "error": {
+            "code": "PENUGASAN_TIDAK_AKTIF"
+          }
+        }
+      '''
+    }
+  }
+}

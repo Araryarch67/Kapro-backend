@@ -17,3 +17,82 @@ auth:bearer {
 body:multipart-form {
   berkas: @file(contoh/mitra.csv)
 }
+
+example {
+  name: 200 OK
+  description: Laporan impor mitra (idempoten, parsial)
+
+  request: {
+    url: {{baseUrl}}/api/v1/impor/mitra
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Impor selesai",
+          "data": {
+            "diproses": 3,
+            "berhasil": 3,
+            "gagal": []
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422 Unprocessable Entity
+  description: Header CSV tidak sesuai atau berkas kosong
+
+  request: {
+    url: {{baseUrl}}/api/v1/impor/mitra
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 422,
+          "message": "Header CSV tidak sesuai",
+          "error": {
+            "code": "VALIDASI_GAGAL",
+            "fields": {
+              "berkas": "kolom wajib: kode_mitra, nama, kontak_email"
+            }
+          }
+        }
+      '''
+    }
+  }
+}

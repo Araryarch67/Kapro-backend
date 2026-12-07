@@ -19,3 +19,103 @@ body:json {
     "alasan": "Deskripsi kebutuhan belum cukup rinci."
   }
 }
+
+example {
+  name: 200 OK
+  description: Proyek dikembalikan untuk revisi (status ditolak / Perlu revisi)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/tolak
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "alasan": "Deskripsi kebutuhan belum cukup rinci."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Proyek dikembalikan untuk revisi",
+          "data": {
+            "kode_proyek": "PRJ-000007",
+            "kode_mitra": "MTR-001",
+            "judul": "Aplikasi Inventaris Kantor",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+            "teknologi": [
+              "go",
+              "react"
+            ],
+            "kuota_kelompok": 1,
+            "terpakai": 0,
+            "sisa_kuota": 1,
+            "status": "ditolak",
+            "dibuat_pada": "2026-12-08T05:00:00+07:00",
+            "alasan_penolakan": "Deskripsi kebutuhan belum cukup rinci."
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422 Unprocessable Entity
+  description: Alasan kosong atau kurang dari 10 karakter
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/tolak
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "alasan": "kurang"
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 0
+    }
+
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 422,
+          "message": "Alasan tidak valid",
+          "error": {
+            "code": "VALIDASI_GAGAL",
+            "fields": {
+              "alasan": "panjang 10–500 karakter"
+            }
+          }
+        }
+      '''
+    }
+  }
+}

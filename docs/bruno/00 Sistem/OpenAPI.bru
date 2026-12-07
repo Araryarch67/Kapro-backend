@@ -9,3 +9,36 @@ get {
   body: none
   auth: none
 }
+
+example {
+  name: 200 OK
+  description: Spesifikasi OpenAPI 3.0.3 dalam format YAML
+
+  request: {
+    url: {{baseUrl}}/openapi.yaml
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/yaml
+      x-query-count: 0
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: text
+      content: '''
+        openapi: 3.0.3
+        info:
+          title: KaPro API — Katalog Proyek Mitra dan Penugasan Kelompok
+          version: 1.0.0
+      '''
+    }
+  }
+}

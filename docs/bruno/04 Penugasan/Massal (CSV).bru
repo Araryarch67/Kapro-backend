@@ -21,3 +21,83 @@ body:multipart-form {
 docs {
   Semua atau tidak sama sekali. Coba contoh/penugasan-salah.csv untuk melihat laporan baris (422).
 }
+
+example {
+  name: 201 Created
+  description: Semua baris valid berhasil ditugaskan sekaligus
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/massal
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 201
+      text: Created
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 201,
+          "message": "Penugasan massal tersimpan",
+          "data": {
+            "jumlah": 2
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422 Unprocessable Entity
+  description: Ada baris bermasalah — tidak ada data yang tersimpan (semua-atau-tidak)
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/massal
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 422,
+          "message": "Ada baris bermasalah; tidak ada penugasan yang disimpan",
+          "error": {
+            "code": "VALIDASI_GAGAL",
+            "rows": [
+              {
+                "baris": 3,
+                "alasan": "kelompok KLP-99 tidak ditemukan"
+              }
+            ]
+          }
+        }
+      '''
+    }
+  }
+}

@@ -13,3 +13,77 @@ get {
 docs {
   Proses hidup dan database terjangkau.
 }
+
+example {
+  name: 200 OK
+  description: Aplikasi dan database sehat
+
+  request: {
+    url: {{baseUrl}}/healthz
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 0
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "ok",
+          "data": {
+            "status": "ok"
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 503 Service Unavailable
+  description: Database tidak terjangkau
+
+  request: {
+    url: {{baseUrl}}/healthz
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 0
+    }
+
+    status: {
+      code: 503
+      text: Service Unavailable
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 503,
+          "message": "database tidak terjangkau",
+          "error": {
+            "code": "DATABASE_TIDAK_TERJANGKAU"
+          }
+        }
+      '''
+    }
+  }
+}

@@ -24,3 +24,113 @@ body:json {
     ]
   }
 }
+
+example {
+  name: 201 Created
+  description: Proyek dibuat sebagai draf dengan kuota bawaan 1
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "judul": "Aplikasi Inventaris Kantor",
+        "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+        "teknologi": [
+          "go",
+          "react"
+        ]
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 201
+      text: Created
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 201,
+          "message": "Proyek dibuat sebagai draf",
+          "data": {
+            "kode_proyek": "PRJ-000007",
+            "kode_mitra": "MTR-001",
+            "judul": "Aplikasi Inventaris Kantor",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+            "teknologi": [
+              "go",
+              "react"
+            ],
+            "kuota_kelompok": 1,
+            "terpakai": 0,
+            "sisa_kuota": 1,
+            "status": "draf",
+            "dibuat_pada": "2026-12-08T05:00:00+07:00"
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422 Unprocessable Entity
+  description: Validasi gagal (mis. kuota_kelompok != 1 atau judul terlalu pendek)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "judul": "Aplikasi Inventaris Kantor",
+        "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+        "teknologi": [
+          "go",
+          "react"
+        ],
+        "kuota_kelompok": 2
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 0
+    }
+
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 422,
+          "message": "Masukan proyek tidak valid",
+          "error": {
+            "code": "VALIDASI_GAGAL",
+            "fields": {
+              "kuota_kelompok": "kuota proyek tetap 1"
+            }
+          }
+        }
+      '''
+    }
+  }
+}

@@ -19,3 +19,102 @@ body:json {
     "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor."
   }
 }
+
+example {
+  name: 200 OK
+  description: Proyek diperbarui
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}
+    method: PATCH
+    mode: json
+    body:json: {
+      {
+        "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Proyek diperbarui",
+          "data": {
+            "kode_proyek": "PRJ-000001",
+            "kode_mitra": "MTR-001",
+            "nama_mitra": "PT Nusantara Digital",
+            "judul": "Sistem Antrean Puskesmas",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor.",
+            "teknologi": [
+              "go",
+              "react",
+              "postgresql"
+            ],
+            "kuota_kelompok": 1,
+            "terpakai": 0,
+            "sisa_kuota": 1,
+            "status": "terbit",
+            "dibuat_pada": "2026-12-05T08:00:00+07:00",
+            "diterbitkan_pada": "2026-12-05T10:00:00+07:00"
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 409 Conflict
+  description: Proyek tidak dapat diubah (status bukan draf/ditolak untuk mitra, atau proyek ditutup)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}
+    method: PATCH
+    mode: json
+    body:json: {
+      {
+        "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 409
+      text: Conflict
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 409,
+          "message": "mitra hanya dapat mengubah proyek berstatus draf atau ditolak (revisi)",
+          "error": {
+            "code": "PROYEK_TIDAK_DAPAT_DIUBAH"
+          }
+        }
+      '''
+    }
+  }
+}

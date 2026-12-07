@@ -13,3 +13,73 @@ get {
 auth:bearer {
   token: {{token_mitra}}
 }
+
+example {
+  name: 200 OK
+  description: Semua proyek milik mitra (termasuk alasan_penolakan bila berstatus ditolak)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek-saya
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Proyek milik mitra",
+          "data": [
+            {
+              "kode_proyek": "PRJ-000001",
+              "kode_mitra": "MTR-001",
+              "nama_mitra": "PT Nusantara Digital",
+              "judul": "Sistem Antrean Puskesmas",
+              "deskripsi": "Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.",
+              "teknologi": [
+                "go",
+                "react",
+                "postgresql"
+              ],
+              "kuota_kelompok": 1,
+              "terpakai": 0,
+              "sisa_kuota": 1,
+              "status": "terbit",
+              "dibuat_pada": "2026-12-05T08:00:00+07:00",
+              "diterbitkan_pada": "2026-12-05T10:00:00+07:00"
+            },
+            {
+              "kode_proyek": "PRJ-000007",
+              "kode_mitra": "MTR-001",
+              "judul": "Aplikasi Inventaris Kantor",
+              "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+              "teknologi": [
+                "go",
+                "react"
+              ],
+              "kuota_kelompok": 1,
+              "terpakai": 0,
+              "sisa_kuota": 1,
+              "status": "ditolak",
+              "dibuat_pada": "2026-12-08T05:00:00+07:00",
+              "alasan_penolakan": "Deskripsi kebutuhan belum cukup rinci."
+            }
+          ]
+        }
+      '''
+    }
+  }
+}

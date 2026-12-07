@@ -13,3 +13,58 @@ get {
 auth:bearer {
   token: {{token_koordinator}}
 }
+
+example {
+  name: 200 OK
+  description: Semua riwayat penugasan terbaru dulu (paginasi keyset)
+
+  request: {
+    url: {{baseUrl}}/api/v1/riwayat-penugasan?limit=50
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 2
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Riwayat penugasan",
+          "data": [
+            {
+              "id": 1,
+              "penugasan_id": 1,
+              "aksi": "tugaskan",
+              "dari_proyek": null,
+              "ke_proyek": "PRJ-000001",
+              "oleh": 1,
+              "nama_oleh": "Koordinator Capstone",
+              "kode_kelompok": "KLP-01",
+              "waktu": "2026-12-08T05:10:00+07:00",
+              "alasan": null
+            }
+          ],
+          "meta": {
+            "pagination": {
+              "limit": 50,
+              "total": 1,
+              "next_cursor": null
+            }
+          }
+        }
+      '''
+    }
+  }
+}

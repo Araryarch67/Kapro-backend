@@ -20,3 +20,97 @@ body:json {
     "kode_proyek": "PRJ-000001"
   }
 }
+
+example {
+  name: 201 Created
+  description: Kelompok berhasil ditugaskan (status draf); proyek menjadi penuh (sisa_kuota 0)
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "kode_kelompok": "KLP-01",
+        "kode_proyek": "PRJ-000001"
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 201
+      text: Created
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 201,
+          "message": "Kelompok ditugaskan ke proyek",
+          "data": {
+            "penugasan": {
+              "id": 1,
+              "kode_kelompok": "KLP-01",
+              "kode_proyek": "PRJ-000001",
+              "status": "draf",
+              "ditetapkan_oleh": 1,
+              "waktu": "2026-12-08T05:10:00+07:00"
+            },
+            "sisa_kuota": 0
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 409 Conflict (Kuota Habis)
+  description: Kuota proyek sudah habis
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "kode_kelompok": "KLP-02",
+        "kode_proyek": "PRJ-000001"
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 409
+      text: Conflict
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 409,
+          "message": "kuota proyek sudah habis",
+          "error": {
+            "code": "KUOTA_HABIS"
+          }
+        }
+      '''
+    }
+  }
+}

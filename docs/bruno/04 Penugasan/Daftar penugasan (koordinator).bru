@@ -13,3 +13,52 @@ get {
 auth:bearer {
   token: {{token_koordinator}}
 }
+
+example {
+  name: 200 OK
+  description: Daftar penugasan untuk koordinator
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan?status=draf
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Daftar penugasan",
+          "data": [
+            {
+              "id": 1,
+              "kode_kelompok": "KLP-01",
+              "kode_proyek": "PRJ-000001",
+              "status": "draf",
+              "ditetapkan_oleh": 1,
+              "waktu": "2026-12-08T05:10:00+07:00",
+              "nama_kelompok": "Kelompok Elang",
+              "pembimbing": "DSN-001",
+              "judul_proyek": "Sistem Antrean Puskesmas",
+              "kode_mitra": "MTR-001",
+              "nama_mitra": "PT Nusantara Digital"
+            }
+          ]
+        }
+      '''
+    }
+  }
+}

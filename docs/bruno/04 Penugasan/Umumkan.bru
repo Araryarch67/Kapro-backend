@@ -13,3 +13,40 @@ post {
 auth:bearer {
   token: {{token_koordinator}}
 }
+
+example {
+  name: 200 OK
+  description: Semua penugasan draf diumumkan sekaligus
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/umumkan
+    method: POST
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Penugasan diumumkan",
+          "data": {
+            "jumlah": 2
+          }
+        }
+      '''
+    }
+  }
+}

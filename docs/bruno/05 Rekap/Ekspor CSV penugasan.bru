@@ -13,3 +13,35 @@ get {
 auth:bearer {
   token: {{token_koordinator}}
 }
+
+example {
+  name: 200 OK
+  description: Berkas CSV penugasan berlaku (tanpa yang dibatalkan)
+
+  request: {
+    url: {{baseUrl}}/api/v1/ekspor/penugasan.csv
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: text/csv; charset=utf-8
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: text
+      content: '''
+        kode_kelompok,kode_proyek
+        KLP-01,PRJ-000001
+        KLP-02,PRJ-000003
+      '''
+    }
+  }
+}

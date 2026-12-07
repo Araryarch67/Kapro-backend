@@ -13,3 +13,89 @@ post {
 auth:bearer {
   token: {{token_mitra}}
 }
+
+example {
+  name: 200 OK
+  description: Proyek diajukan ke koordinator (draf/ditolak → diajukan)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/ajukan
+    method: POST
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Proyek diajukan ke koordinator",
+          "data": {
+            "kode_proyek": "PRJ-000007",
+            "kode_mitra": "MTR-001",
+            "judul": "Aplikasi Inventaris Kantor",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+            "teknologi": [
+              "go",
+              "react"
+            ],
+            "kuota_kelompok": 1,
+            "terpakai": 0,
+            "sisa_kuota": 1,
+            "status": "diajukan",
+            "dibuat_pada": "2026-12-08T05:00:00+07:00"
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 409 Conflict
+  description: Status proyek bukan draf atau ditolak
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/ajukan
+    method: POST
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 409
+      text: Conflict
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 409,
+          "message": "proyek berstatus terbit tidak dapat di-ajukan",
+          "error": {
+            "code": "STATUS_TIDAK_SESUAI"
+          }
+        }
+      '''
+    }
+  }
+}

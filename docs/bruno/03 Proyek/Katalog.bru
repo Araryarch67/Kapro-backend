@@ -17,3 +17,104 @@ auth:bearer {
 docs {
   Katalog proyek terbit. Halaman berikut: tambahkan cursor dari meta.pagination.next_cursor.
 }
+
+example {
+  name: 200 OK
+  description: Daftar proyek terbit dengan paginasi keyset (maks. 2 query)
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek?teknologi=react&q=&urut=terbaru&limit=20
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 2
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Katalog proyek",
+          "data": [
+            {
+              "kode_proyek": "PRJ-000001",
+              "kode_mitra": "MTR-001",
+              "nama_mitra": "PT Nusantara Digital",
+              "judul": "Sistem Antrean Puskesmas",
+              "deskripsi": "Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.",
+              "teknologi": [
+                "go",
+                "react",
+                "postgresql"
+              ],
+              "kuota_kelompok": 1,
+              "terpakai": 0,
+              "sisa_kuota": 1,
+              "status": "terbit",
+              "dibuat_pada": "2026-12-05T08:00:00+07:00",
+              "diterbitkan_pada": "2026-12-05T10:00:00+07:00"
+            }
+          ],
+          "meta": {
+            "pagination": {
+              "limit": 20,
+              "total": 2,
+              "next_cursor": null
+            }
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422 Unprocessable Entity
+  description: Parameter urut atau cursor tidak valid
+
+  request: {
+    url: {{baseUrl}}/api/v1/proyek?urut=salah
+    method: GET
+    mode: none
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 0
+    }
+
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 422,
+          "message": "urut tidak dikenal",
+          "error": {
+            "code": "VALIDASI_GAGAL",
+            "fields": {
+              "urut": "terbaru | judul | sisa_kuota"
+            }
+          }
+        }
+      '''
+    }
+  }
+}

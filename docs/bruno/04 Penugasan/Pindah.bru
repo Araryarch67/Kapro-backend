@@ -20,3 +20,98 @@ body:json {
     "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan."
   }
 }
+
+example {
+  name: 200 OK
+  description: Penugasan dipindahkan ke proyek tujuan; kuota proyek lama dikembalikan
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/pindah
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "kode_proyek": "PRJ-000003",
+        "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Penugasan dipindahkan",
+          "data": {
+            "penugasan": {
+              "id": 2,
+              "kode_kelompok": "KLP-01",
+              "kode_proyek": "PRJ-000003",
+              "status": "draf",
+              "ditetapkan_oleh": 1,
+              "waktu": "2026-12-08T05:10:00+07:00",
+              "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan."
+            },
+            "sisa_kuota": 0
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 409 Conflict
+  description: Proyek tujuan penuh; penugasan lama tetap utuh
+
+  request: {
+    url: {{baseUrl}}/api/v1/penugasan/{{penugasanId}}/pindah
+    method: POST
+    mode: json
+    body:json: {
+      {
+        "kode_proyek": "PRJ-000002",
+        "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan."
+      }
+    }
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 1
+    }
+
+    status: {
+      code: 409
+      text: Conflict
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": false,
+          "status": 409,
+          "message": "kuota proyek sudah habis",
+          "error": {
+            "code": "KUOTA_HABIS"
+          }
+        }
+      '''
+    }
+  }
+}
