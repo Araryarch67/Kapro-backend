@@ -20,8 +20,12 @@ func (s *Service) Create(ctx context.Context, u token.User, req ProyekRequest) (
 	if errs := req.Validate(true); len(errs) > 0 {
 		return nil, response.Validation("Masukan proyek tidak valid", errs)
 	}
+	kuota := int16(1)
+	if req.KuotaKelompok != nil {
+		kuota = int16(*req.KuotaKelompok)
+	}
 	p := models.Proyek{KodeMitra: u.Code, Judul: *req.Judul, Deskripsi: *req.Deskripsi,
-		Teknologi: *req.Teknologi, KuotaKelompok: int16(*req.KuotaKelompok)}
+		Teknologi: *req.Teknologi, KuotaKelompok: kuota}
 	if err := s.DB.WithContext(ctx).Create(&p).Error; err != nil {
 		return nil, err
 	}

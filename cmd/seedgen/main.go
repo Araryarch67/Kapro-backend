@@ -14,7 +14,7 @@ func main() {
 	nProyek := flag.Int("proyek", 10000, "jumlah proyek")
 	nMitra := flag.Int("mitra", 300, "jumlah mitra")
 	nRiwayat := flag.Int("riwayat", 60000, "jumlah baris riwayat penugasan (kelipatan 3)")
-	nKelompok := flag.Int("kelompok", 2000, "jumlah kelompok (masing-masing 3 preferensi)")
+	nKelompok := flag.Int("kelompok", 2000, "jumlah kelompok")
 	flag.Parse()
 
 	url := os.Getenv("DATABASE_URL")
@@ -42,7 +42,6 @@ func main() {
 				DELETE FROM riwayat_penugasan WHERE penugasan_id IN (SELECT id FROM penugasan WHERE kode_kelompok LIKE 'GEN-%');
 				ALTER TABLE riwayat_penugasan ENABLE TRIGGER trg_riwayat_hanya_tambah;
 				DELETE FROM penugasan WHERE kode_kelompok LIKE 'GEN-%';
-				DELETE FROM preferensi WHERE kode_kelompok LIKE 'GEN-%';
 				DELETE FROM kelompok WHERE kode_kelompok LIKE 'GEN-%';
 				DELETE FROM proyek WHERE kode_proyek LIKE 'GEN-%';
 				DELETE FROM mitra WHERE kode_mitra LIKE 'GEN-%';
@@ -60,7 +59,7 @@ func main() {
 					a[1 + floor(random()*6)::int] || ' ' || b[1 + floor(random()*10)::int] || ' ' || c[1 + floor(random()*8)::int] || ' ' || i,
 					'Proyek uji nomor ' || i || ' untuk mengukur performa katalog dengan data besar dan pencarian kata kunci.',
 					ARRAY(SELECT DISTINCT t[1 + floor(random()*12)::int] FROM generate_series(1, 1 + (i % 3))),
-					1 + (i % 3),
+					1,
 					CASE WHEN i % 10 < 8 THEN 'terbit' WHEN i % 10 = 8 THEN 'draf' ELSE 'diajukan' END,
 					CASE WHEN i % 10 < 8 THEN now() - random() * interval '365 days' END,
 					now() - interval '400 days'
@@ -76,10 +75,7 @@ func main() {
 					p.ditetapkan_oleh, p.waktu + x.n * interval '1 hour', 'data uji'
 				FROM penugasan p CROSS JOIN (VALUES (0, 'tugaskan'), (1, 'pindah'), (2, 'batal')) AS x(n, aksi)
 				WHERE p.kode_kelompok LIKE 'GEN-%'`, nil},
-			{"preferensi (3 per kelompok)", `INSERT INTO preferensi (kode_kelompok, kode_proyek, peringkat)
-				SELECT 'GEN-K' || lpad(k::text, 5, '0'), 'GEN-P' || lpad((1 + (k * 7 + r * 1000) % ?)::text, 6, '0'), r
-				FROM generate_series(1, ?) k, generate_series(1, 3) r`, []any{*nProyek, *nKelompok}},
-			{"statistik planner", `ANALYZE proyek; ANALYZE riwayat_penugasan; ANALYZE penugasan; ANALYZE preferensi`, nil},
+			{"statistik planner", `ANALYZE proyek; ANALYZE riwayat_penugasan; ANALYZE penugasan`, nil},
 		}
 		for _, s := range steps {
 			if err := tx.Exec(s.sql, s.args...).Error; err != nil {
@@ -92,8 +88,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var counts struct{ Proyek, Riwayat, Preferensi int64 }
-	gdb.Raw(`SELECT (SELECT count(*) FROM proyek) AS proyek, (SELECT count(*) FROM riwayat_penugasan) AS riwayat,
-		(SELECT count(*) FROM preferensi) AS preferensi`).Scan(&counts)
-	log.Printf("jumlah baris: proyek=%d riwayat_penugasan=%d preferensi=%d", counts.Proyek, counts.Riwayat, counts.Preferensi)
+	var counts struct{ Proyek, Riwayat int64 }
+	gdb.Raw(`SELECT (SELECT count(*) FROM proyek) AS proyek, (SELECT count(*) FROM riwayat_penugasan) AS riwayat`).Scan(&counts)
+	log.Printf("jumlah baris: proyek=%d riwayat_penugasan=%d", counts.Proyek, counts.Riwayat)
 }

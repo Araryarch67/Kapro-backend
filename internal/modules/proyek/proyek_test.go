@@ -13,26 +13,34 @@ func ptr[T any](v T) *T { return &v }
 
 func TestProyekRequestValidate(t *testing.T) {
 	ok := ProyekRequest{Judul: ptr("  Sistem Antrean  "), Deskripsi: ptr(strings.Repeat("a", 20)),
-		Teknologi: &[]string{"Go", " go ", "React"}, KuotaKelompok: ptr(2)}
+		Teknologi: &[]string{"Go", " go ", "React"}}
 	if errs := ok.Validate(true); len(errs) > 0 {
-		t.Fatalf("masukan sah ditolak: %v", errs)
+		t.Fatalf("masukan sah tanpa kuota ditolak: %v", errs)
 	}
 	if *ok.Judul != "Sistem Antrean" || len(*ok.Teknologi) != 2 || (*ok.Teknologi)[0] != "go" {
 		t.Fatalf("normalisasi salah: %q %v", *ok.Judul, *ok.Teknologi)
+	}
+	okSatu := ok
+	okSatu.KuotaKelompok = ptr(1)
+	if errs := okSatu.Validate(true); len(errs) > 0 {
+		t.Fatalf("masukan sah kuota 1 ditolak: %v", errs)
 	}
 	invalid := map[string]ProyekRequest{
 		"judul":          {Judul: ptr("abc")},
 		"deskripsi":      {Deskripsi: ptr("pendek")},
 		"teknologi":      {Teknologi: &[]string{}},
-		"kuota_kelompok": {KuotaKelompok: ptr(4)},
+		"kuota_kelompok": {KuotaKelompok: ptr(2)},
 	}
 	for field, req := range invalid {
 		if errs := req.Validate(false); errs[field] == "" {
 			t.Errorf("%s: seharusnya tidak valid, dapat %v", field, errs)
 		}
 	}
-	if errs := (&ProyekRequest{}).Validate(true); len(errs) != 4 {
-		t.Errorf("semua kolom wajib: %v", errs)
+	if errs := (&ProyekRequest{KuotaKelompok: ptr(0)}).Validate(false); errs["kuota_kelompok"] == "" {
+		t.Errorf("kuota 0 seharusnya tidak valid, dapat %v", errs)
+	}
+	if errs := (&ProyekRequest{}).Validate(true); len(errs) != 3 {
+		t.Errorf("tiga kolom wajib (judul, deskripsi, teknologi): %v", errs)
 	}
 }
 

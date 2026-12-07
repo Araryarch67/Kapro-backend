@@ -32,9 +32,9 @@ INSERT INTO anggota_kelompok (kode_kelompok, nrp, nama, angkatan) VALUES
   ('KLP-04', '5099000007', 'Gita Permata', 2023), ('KLP-04', '5099000008', 'Hana Safitri', 2023);
 
 INSERT INTO proyek (kode_mitra, judul, deskripsi, teknologi, kuota_kelompok, status, diterbitkan_pada) VALUES
-  ('MTR-001', 'Sistem Antrean Puskesmas', 'Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.', '{go,react,postgresql}', 2, 'terbit', now() - interval '3 day'),
+  ('MTR-001', 'Sistem Antrean Puskesmas', 'Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.', '{go,react,postgresql}', 1, 'terbit', now() - interval '3 day'),
   ('MTR-001', 'Portal Layanan Kelurahan', 'Portal pengajuan surat keterangan warga secara daring.', '{laravel,mysql}', 1, 'terbit', now() - interval '2 day'),
-  ('MTR-002', 'Aplikasi Kasir UMKM', 'Aplikasi kasir seluler sederhana untuk usaha mikro dengan laporan harian.', '{flutter,firebase}', 3, 'terbit', now() - interval '1 day'),
+  ('MTR-002', 'Aplikasi Kasir UMKM', 'Aplikasi kasir seluler sederhana untuk usaha mikro dengan laporan harian.', '{flutter,firebase}', 1, 'terbit', now() - interval '1 day'),
   ('MTR-003', 'Dasbor Analitik Penjualan', 'Dasbor interaktif untuk memantau tren penjualan per wilayah.', '{python,react,postgresql}', 1, 'terbit', now()),
   ('MTR-003', 'Prediksi Permintaan Stok', 'Model prediksi permintaan stok gudang berbasis data historis.', '{python}', 1, 'diajukan', NULL),
-  ('MTR-002', 'Aplikasi Reservasi Lapangan', 'Reservasi lapangan olahraga dengan pembayaran di tempat.', '{go,vue}', 2, 'draf', NULL);
+  ('MTR-002', 'Aplikasi Reservasi Lapangan', 'Reservasi lapangan olahraga dengan pembayaran di tempat.', '{go,vue}', 1, 'draf', NULL);

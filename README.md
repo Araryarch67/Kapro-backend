@@ -11,8 +11,9 @@ Monolit modular: satu aplikasi, tiap fitur di folder sendiri, komponen umum di `
 cmd/
   server/            main: baca env, buka DB, jalankan migrasi, start Fiber
   seedgen/           pembangkit data uji besar T4 (benih tetap)
+  performa/          runner ukur T4 (EXPLAIN sebelum/sesudah + OFFSET vs keyset)
 api/openapi.yaml     kontrak API (disematkan ke biner, GET /openapi.yaml)
-db/migrations/       skrip SQL berurutan (001 skema, 002 indeks katalog, 900 seed)
+db/migrations/       skrip SQL berurutan (001 skema, 002 indeks katalog, 003 tanggal terbit, 004 kuota=1, 005 hapus tabel lama, 900 seed)
 docs/bruno/          koleksi Bruno untuk mencoba semua endpoint
 loadtest/            skrip k6 uji beban katalog
 internal/
@@ -27,7 +28,6 @@ internal/
     penugasan/       M3-05..10   tugaskan, pindah, batal, massal, umumkan, riwayat
     impor/           M3-01       impor CSV mitra/kelompok/anggota
     rekap/           M3-11       rekap + ekspor CSV
-    preferensi/      M3-12       preferensi kelompok
   shared/            komponen reusable
     response/        envelope JSON + error.go (ErrorHandler, AppError → status + kode)
     pagination/      cursor keyset + meta paginasi
@@ -128,6 +128,7 @@ termasuk 20 penugasan paralel untuk kuota terakhir (AC-5), serta tes yang memast
 
 ```bash
 DATABASE_URL=... go run ./cmd/seedgen -proyek 10000 -riwayat 60000   # data uji besar, dapat diulang
+DATABASE_URL=... go run ./cmd/performa                                # EXPLAIN sebelum/sesudah + OFFSET vs keyset → docs/performa/
 k6 run --vus 20 --duration 60s --summary-export loadtest/results/katalog.json loadtest/katalog.js
 ```
 

@@ -10,7 +10,6 @@ import (
 	"github.com/Araryarch67/Kapro-backend/internal/modules/auth"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/impor"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/penugasan"
-	"github.com/Araryarch67/Kapro-backend/internal/modules/preferensi"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/proyek"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/rekap"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/response"
@@ -74,6 +73,5 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 	proyek.Register(private, db)
 	penugasan.Register(private, db)
 	rekap.Register(private, db)
-	preferensi.Register(private, db)
 	return app
 }

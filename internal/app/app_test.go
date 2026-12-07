@@ -21,7 +21,6 @@ import (
 	"github.com/Araryarch67/Kapro-backend/internal/modules/auth"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/impor"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/penugasan"
-	"github.com/Araryarch67/Kapro-backend/internal/modules/preferensi"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/pagination"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/response"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/token"
@@ -74,7 +73,7 @@ func setup(t *testing.T) *env {
 		sharedDB = g
 	})
 	seed, _ := db.Migrations.ReadFile("migrations/900_seed.sql")
-	reset := `TRUNCATE riwayat_penugasan, penugasan, preferensi, anggota_kelompok, kelompok, proyek, mitra, pengguna RESTART IDENTITY CASCADE;
+	reset := `TRUNCATE riwayat_penugasan, penugasan, anggota_kelompok, kelompok, proyek, mitra, pengguna RESTART IDENTITY CASCADE;
 		ALTER SEQUENCE proyek_seq RESTART;`
 	if err := sharedDB.Exec(reset + string(seed)).Error; err != nil {
 		t.Fatal(err)
@@ -326,40 +325,79 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 func TestPindahBersilanganParalel(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
-	e.json("PATCH", "/api/v1/proyek/PRJ-000001", koor, map[string]any{"kuota_kelompok": 3})
-	e.json("PATCH", "/api/v1/proyek/PRJ-000003", koor, map[string]any{"kuota_kelompok": 3})
 	a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
 	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"}))
-	ids := map[string]int64{"PRJ-000003": a.Penugasan.ID, "PRJ-000001": b.Penugasan.ID}
+	// Dua kelompok pada proyek penuh mencoba saling pindah bersamaan: tidak boleh deadlock, keduanya 409 KUOTA_HABIS.
+	var wgCross sync.WaitGroup
+	crossRes := make(chan envelope, 2)
+	for _, tc := range []struct {
+		id     int64
+		target string
+	}{{a.Penugasan.ID, "PRJ-000003"}, {b.Penugasan.ID, "PRJ-000001"}} {
+		wgCross.Add(1)
+		go func(id int64, target string) {
+			defer wgCross.Done()
+			crossRes <- e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": target, "alasan": "uji pindah bersilangan"})
+		}(tc.id, tc.target)
+	}
+	wgCross.Wait()
+	close(crossRes)
+	for r := range crossRes {
+		expect(t, r, 409, "KUOTA_HABIS")
+	}
+
+	// Dua kelompok berebut pindah ke proyek kosong yang sama selama 10 putaran.
+	ids := []int64{a.Penugasan.ID, b.Penugasan.ID}
+	free := "PRJ-000002"
 	for round := 0; round < 10; round++ {
 		var wg sync.WaitGroup
-		results := make(chan envelope, 2)
-		for target, id := range ids {
+		type resItem struct {
+			idx int
+			env envelope
+		}
+		results := make(chan resItem, 2)
+		for idx, id := range ids {
 			wg.Add(1)
-			go func(target string, id int64) {
+			go func(idx int, id int64) {
 				defer wg.Done()
-				results <- e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": target, "alasan": "uji pindah bersilangan"})
-			}(target, id)
+				results <- resItem{idx, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": free, "alasan": "uji berebut pindah"})}
+			}(idx, id)
 		}
 		wg.Wait()
 		close(results)
-		next := map[string]int64{}
-		for r := range results {
-			if r.Status != 200 {
-				t.Fatalf("putaran %d: %d %s", round, r.Status, r.Error.Code)
+		sukses, habis := 0, 0
+		for item := range results {
+			switch {
+			case item.env.Status == 200:
+				sukses++
+				ids[item.idx] = decode[penugasan.Result](t, item.env).Penugasan.ID
+			case item.env.Error.Code == "KUOTA_HABIS":
+				habis++
+			default:
+				t.Fatalf("putaran %d: respons tak terduga %d %s", round, item.env.Status, item.env.Error.Code)
 			}
-			moved := decode[penugasan.Result](t, r).Penugasan
-			other := map[string]string{"PRJ-000001": "PRJ-000003", "PRJ-000003": "PRJ-000001"}[moved.KodeProyek]
-			next[other] = moved.ID
 		}
-		ids = next
+		if sukses != 1 || habis != 1 {
+			t.Fatalf("putaran %d: ingin 1 sukses + 1 KUOTA_HABIS, dapat %d + %d", round, sukses, habis)
+		}
+		for _, kode := range []string{"PRJ-000001", "PRJ-000002", "PRJ-000003"} {
+			if n, _ := e.terpakai(kode); n == 0 {
+				free = kode
+				break
+			}
+		}
 	}
-	for _, kode := range []string{"PRJ-000001", "PRJ-000003"} {
+	totalAktif := int64(0)
+	for _, kode := range []string{"PRJ-000001", "PRJ-000002", "PRJ-000003"} {
 		var aktif int64
 		e.db.Model(&models.Penugasan{}).Where("kode_proyek = ? AND status <> 'dibatalkan'", kode).Count(&aktif)
-		if n, _ := e.terpakai(kode); int64(n) != aktif || aktif != 1 {
+		if n, _ := e.terpakai(kode); int64(n) != aktif {
 			t.Fatalf("%s: terpakai=%d aktif=%d", kode, n, aktif)
 		}
+		totalAktif += aktif
+	}
+	if totalAktif != 2 {
+		t.Fatalf("ingin total 2 penugasan aktif, dapat %d", totalAktif)
 	}
 }
 
@@ -376,12 +414,12 @@ func TestAC8Massal(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("tidak boleh ada penugasan tersimpan, ada %d", n)
 	}
-	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-02,PRJ-000001\nKLP-03,PRJ-000003\n")
+	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-02,PRJ-000002\nKLP-03,PRJ-000003\n")
 	if r.Status != 201 || decode[struct{ Jumlah int }](t, r).Jumlah != 3 {
 		t.Fatalf("massal sah: %+v %s", r, r.Data)
 	}
-	if n, st := e.terpakai("PRJ-000001"); n != 2 || st != "penuh" {
-		t.Fatalf("PRJ-000001 ingin 2 penuh, dapat %d %s", n, st)
+	if n, st := e.terpakai("PRJ-000001"); n != 1 || st != "penuh" {
+		t.Fatalf("PRJ-000001 ingin 1 penuh, dapat %d %s", n, st)
 	}
 	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-04,PRJ-000001\n")
 	if len(r.Error.Rows) != 1 || !strings.Contains(r.Error.Rows[0].Reason, "kuota") {
@@ -439,38 +477,113 @@ func TestAC10Ekspor(t *testing.T) {
 
 func TestOtorisasiDanAlurProyek(t *testing.T) {
 	e := setup(t)
-	mhs, mitraA, mitraB, koor := e.token("5099000001"), e.token("MTR-001"), e.token("MTR-002"), e.token("koordinator")
+	mhs, dsn, mitraA, mitraB, koor := e.token("5099000001"), e.token("DSN-001"), e.token("MTR-001"), e.token("MTR-002"), e.token("koordinator")
 	expect(t, e.json("POST", "/api/v1/penugasan", mhs, map[string]string{}), 403, "AKSES_DITOLAK")
 	expect(t, e.req("GET", "/api/v1/rekap/proyek-bersisa", mitraA, nil, ""), 403, "AKSES_DITOLAK")
 	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "abc"}), 422, "VALIDASI_GAGAL")
 
-	r := e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}, "kuota_kelompok": 1})
-	if r.Status != 201 {
-		t.Fatalf("buat proyek: %+v %s", r, r.Data)
+	// T01: kuota selain 1 ditolak API dan DB CHECK; tanpa kuota tersimpan dengan kuota 1.
+	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}, "kuota_kelompok": 2}), 422, "VALIDASI_GAGAL")
+	if err := e.db.Exec(`INSERT INTO proyek (kode_mitra, judul, deskripsi, teknologi, kuota_kelompok) VALUES ('MTR-001', 'Uji Kuota Dua', 'Deskripsi minimal dua puluh karakter untuk uji check.', '{go}', 2)`).Error; err == nil {
+		t.Fatal("INSERT langsung ke DB dengan kuota_kelompok = 2 harus ditolak CHECK")
 	}
-	kode := decode[models.Proyek](t, r).KodeProyek
-	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraB, map[string]any{"kuota_kelompok": 2}), 404, "PROYEK_TIDAK_DITEMUKAN")
+
+	r := e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}})
+	if r.Status != 201 {
+		t.Fatalf("buat proyek tanpa kuota: %+v %s", r, r.Data)
+	}
+	created := decode[models.Proyek](t, r)
+	if created.KuotaKelompok != 1 {
+		t.Fatalf("kuota bawaan ingin 1, dapat %d", created.KuotaKelompok)
+	}
+	kode := created.KodeProyek
+
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"kuota_kelompok": 2}), 422, "VALIDASI_GAGAL")
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraB, map[string]any{"judul": "Ubah Oleh Mitra Lain"}), 404, "PROYEK_TIDAK_DITEMUKAN")
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraB, nil), 404, "PROYEK_TIDAK_DITEMUKAN")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil), 409, "STATUS_TIDAK_SESUAI")
-	e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil)
-	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"kuota_kelompok": 2}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
+
+	// T02: diajukan → tolak (revisi) → cek alasan di detail & proyek-saya & tidak di katalog → PATCH → ajukan → terbitkan.
+	if r := e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil); r.Status != 200 || decode[models.Proyek](t, r).Status != "diajukan" {
+		t.Fatalf("ajukan: %+v", r)
+	}
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"judul": "Tidak Boleh Ubah"}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{}), 422, "VALIDASI_GAGAL")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{"alasan": "x"}), 422, "VALIDASI_GAGAL")
-	e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{"alasan": "deskripsi kurang rinci"})
+
+	tolakRes := e.json("POST", "/api/v1/proyek/"+kode+"/tolak", koor, map[string]string{"alasan": "deskripsi kurang rinci"})
+	if tolakRes.Status != 200 || decode[models.Proyek](t, tolakRes).Status != "ditolak" {
+		t.Fatalf("tolak: %+v", tolakRes)
+	}
+	// Detail dan Proyek saya memuat alasan_penolakan; katalog tidak memuat proyek ditolak.
+	det := decode[models.Proyek](t, e.req("GET", "/api/v1/proyek/"+kode, mitraA, nil, ""))
+	if det.AlasanPenolakan == nil || *det.AlasanPenolakan != "deskripsi kurang rinci" {
+		t.Fatalf("detail mitra harus memuat alasan_penolakan: %+v", det)
+	}
+	mine := decode[[]models.Proyek](t, e.req("GET", "/api/v1/proyek-saya", mitraA, nil, ""))
+	foundMine := false
+	for _, p := range mine {
+		if p.KodeProyek == kode {
+			foundMine = true
+			if p.AlasanPenolakan == nil || *p.AlasanPenolakan != "deskripsi kurang rinci" {
+				t.Fatalf("proyek-saya harus memuat alasan_penolakan: %+v", p)
+			}
+		}
+	}
+	if !foundMine {
+		t.Fatalf("proyek %s tidak ditemukan di /proyek-saya", kode)
+	}
+	if kat := e.req("GET", "/api/v1/proyek?q=Inventaris", mhs, nil, ""); kat.Meta.Pagination.Total != 0 {
+		t.Fatalf("proyek ditolak tidak boleh muncul di katalog, dapat %d", kat.Meta.Pagination.Total)
+	}
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraB, map[string]any{"deskripsi": "Pencatatan inventaris barang kantor beserta laporan."}), 404, "PROYEK_TIDAK_DITEMUKAN")
+	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraB, nil), 404, "PROYEK_TIDAK_DITEMUKAN")
+
 	if r := e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"deskripsi": "Pencatatan inventaris barang kantor beserta laporan."}); r.Status != 200 {
 		t.Fatalf("revisi setelah ditolak: %+v", r)
 	}
-	e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil)
-	e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil)
-	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": kode})
-	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"judul": "Judul Baru Proyek"}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
-	if r := e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"kuota_kelompok": 2}); decode[models.Proyek](t, r).Status != "terbit" {
-		t.Fatalf("menaikkan kuota proyek penuh harus kembali terbit: %s", r.Data)
+	if r := e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraA, nil); r.Status != 200 || decode[models.Proyek](t, r).Status != "diajukan" {
+		t.Fatalf("ajukan ulang: %+v", r)
 	}
+	terbitRes := e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil)
+	if terbitRes.Status != 200 {
+		t.Fatalf("terbitkan setelah revisi: %+v", terbitRes)
+	}
+	terbit := decode[models.Proyek](t, terbitRes)
+	if terbit.Status != "terbit" || terbit.AlasanPenolakan != nil {
+		t.Fatalf("setelah terbit status harus terbit dan alasan kosong: %+v", terbit)
+	}
+
+	// Penugasan pada proyek berkuota 1 → penuh; kelompok lain → 409 KUOTA_HABIS; tutup saat bertugas aktif → 409 PROYEK_MASIH_DITUGASKAN.
+	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": kode})
+	if n, st := e.terpakai(kode); n != 1 || st != "penuh" {
+		t.Fatalf("ingin terpakai 1 penuh, dapat %d %s", n, st)
+	}
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": kode}), 409, "KUOTA_HABIS")
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"judul": "Judul Baru Proyek"}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tutup", mitraA, nil), 409, "PROYEK_MASIH_DITUGASKAN")
+
+	// T03: penutupan proyek tanpa penugasan aktif, otorisasi, tutup dua kali, hilang dari katalog, tak bisa ditugaskan/diubah.
+	expect(t, e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", mitraB, nil), 404, "PROYEK_TIDAK_DITEMUKAN")
+	expect(t, e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", koor, nil), 403, "AKSES_DITOLAK")
+	expect(t, e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", mhs, nil), 403, "AKSES_DITOLAK")
+	expect(t, e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", dsn, nil), 403, "AKSES_DITOLAK")
+
+	tutupRes := e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", mitraA, nil)
+	if tutupRes.Status != 200 || decode[models.Proyek](t, tutupRes).Status != "ditutup" {
+		t.Fatalf("tutup proyek terbit tanpa penugasan: %+v", tutupRes)
+	}
+	expect(t, e.json("POST", "/api/v1/proyek/PRJ-000001/tutup", mitraA, nil), 409, "STATUS_TIDAK_SESUAI")
+	if kat := e.req("GET", "/api/v1/proyek?q=Puskesmas", mhs, nil, ""); kat.Meta.Pagination.Total != 0 {
+		t.Fatalf("proyek ditutup tidak boleh muncul di katalog, dapat %d", kat.Meta.Pagination.Total)
+	}
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000001"}), 409, "PROYEK_BELUM_TERBIT")
+	expect(t, e.json("PATCH", "/api/v1/proyek/PRJ-000001", koor, map[string]any{"deskripsi": "Deskripsi baru yang tidak boleh disimpan pada proyek ditutup."}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
 }
 
-func TestImporIdempotenDanPreferensi(t *testing.T) {
+func TestImporIdempoten(t *testing.T) {
 	e := setup(t)
-	koor := e.token("koordinator")
+	koor, mhs := e.token("koordinator"), e.token("5099000003")
 	csv := "kode_mitra,nama,kontak_email\nMTR-009,PT Baru,baru@contoh.example\nMTR-010,PT Salah,bukan-email\n"
 	r := e.csv("/api/v1/impor/mitra", koor, csv)
 	lap := decode[impor.Report](t, r)
@@ -493,11 +606,26 @@ func TestImporIdempotenDanPreferensi(t *testing.T) {
 		t.Fatalf("NRP sama harus pindah kelompok, dapat %s", kk)
 	}
 
-	mhs := e.token("5099000003")
-	expect(t, e.json("PUT", "/api/v1/kelompok-saya/preferensi", mhs, map[string][]string{"kode_proyek": {"PRJ-000001", "PRJ-000006"}}), 409, "PROYEK_BELUM_TERBIT")
-	r = e.json("PUT", "/api/v1/kelompok-saya/preferensi", mhs, map[string][]string{"kode_proyek": {"PRJ-000003", "PRJ-000001"}})
-	if pr := decode[[]preferensi.Item](t, r); len(pr) != 2 || pr[0].KodeProyek != "PRJ-000003" || pr[0].Peringkat != 1 {
-		t.Fatalf("preferensi: %s", r.Data)
+	// T04: endpoint M3-12 sudah dikeluarkan dari ruang lingkup dan harus 404.
+	if got := e.json("PUT", "/api/v1/kelompok-saya/preferensi", mhs, map[string][]string{"kode_proyek": {"PRJ-000003"}}); got.Status != 404 {
+		t.Fatalf("PUT preferensi ingin 404, dapat %d", got.Status)
+	}
+	if got := e.req("GET", "/api/v1/rekap/preferensi", koor, nil, ""); got.Status != 404 {
+		t.Fatalf("GET rekap preferensi ingin 404, dapat %d", got.Status)
+	}
+}
+
+func TestT4JumlahQueryKatalog(t *testing.T) {
+	e := setup(t)
+	mhs := e.token("5099000001")
+	for _, limit := range []int{10, 100} {
+		r := e.req("GET", fmt.Sprintf("/api/v1/proyek?limit=%d", limit), mhs, nil, "")
+		if r.Status != 200 {
+			t.Fatalf("limit=%d: status %d", limit, r.Status)
+		}
+		if r.queries != "1" && r.queries != "2" {
+			t.Fatalf("limit=%d: ingin X-Query-Count <= 2, dapat %q", limit, r.queries)
+		}
 	}
 }
 
