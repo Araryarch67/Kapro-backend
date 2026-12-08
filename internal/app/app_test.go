@@ -289,8 +289,9 @@ func TestAC5Paralel(t *testing.T) {
 	}
 	var aktif int64
 	e.db.Model(&models.Penugasan{}).Where("kode_proyek = 'PRJ-000004' AND status <> 'dibatalkan'").Count(&aktif)
-	if n, _ := e.terpakai("PRJ-000004"); n != 1 || aktif != 1 {
-		t.Fatalf("invarian terpakai=%d aktif=%d", n, aktif)
+	n, st := e.terpakai("PRJ-000004")
+	if n != 1 || st != "penuh" || aktif != 1 {
+		t.Fatalf("invarian terpakai=%d status=%s aktif=%d", n, st, aktif)
 	}
 }
 
@@ -304,8 +305,14 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000002", "alasan": "minat kelompok berubah"}), 409, "KUOTA_HABIS")
 	var p models.Penugasan
 	e.db.Take(&p, id)
-	if n, _ := e.terpakai("PRJ-000001"); p.Status != "draf" || p.KodeProyek != "PRJ-000001" || n != 1 {
-		t.Fatalf("data lama harus utuh: %+v terpakai=%d", p, n)
+	asalN, asalSt := e.terpakai("PRJ-000001")
+	tujuanN, tujuanSt := e.terpakai("PRJ-000002")
+	if p.Status != "draf" || p.KodeProyek != "PRJ-000001" || asalN != 1 || asalSt != "penuh" || tujuanN != 1 || tujuanSt != "penuh" {
+		t.Fatalf("pindah gagal harus utuh: %+v asal=%d/%s tujuan=%d/%s", p, asalN, asalSt, tujuanN, tujuanSt)
+	}
+	awal := decode[[]penugasan.RiwayatDetail](t, e.req("GET", fmt.Sprintf("/api/v1/penugasan/%d/riwayat", id), koor, nil, ""))
+	if len(awal) != 1 || awal[0].Aksi != "tugaskan" {
+		t.Fatalf("riwayat pindah gagal harus utuh: %+v", awal)
 	}
 
 	r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000003", "alasan": "minat kelompok berubah"})
@@ -313,16 +320,19 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 		t.Fatalf("pindah: %+v", r)
 	}
 	baru := decode[penugasan.Result](t, r).Penugasan.ID
-	if n, _ := e.terpakai("PRJ-000001"); n != 0 {
-		t.Fatalf("kuota proyek lama harus kembali, dapat %d", n)
+	if n, st := e.terpakai("PRJ-000001"); n != 0 || st != "terbit" {
+		t.Fatalf("kuota proyek lama harus kembali, dapat %d/%s", n, st)
+	}
+	if n, st := e.terpakai("PRJ-000003"); n != 1 || st != "penuh" {
+		t.Fatalf("kuota proyek tujuan harus terpakai, dapat %d/%s", n, st)
 	}
 
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "pendek"}), 422, "VALIDASI_GAGAL")
 	if r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}); r.Status != 200 {
 		t.Fatalf("batal: %+v", r)
 	}
-	if n, _ := e.terpakai("PRJ-000003"); n != 0 {
-		t.Fatalf("batal harus mengembalikan kuota, dapat %d", n)
+	if n, st := e.terpakai("PRJ-000003"); n != 0 || st != "terbit" {
+		t.Fatalf("batal harus mengembalikan kuota, dapat %d/%s", n, st)
 	}
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}), 409, "PENUGASAN_TIDAK_AKTIF")
 

@@ -121,6 +121,22 @@ termasuk 20 penugasan paralel untuk kuota terakhir (AC-5), serta tes yang memast
 `openapi.yaml` (BASE-07). Ulangi tes konkurensi: `go test -count=20 -run TestAC5 ./internal/app/`
 (`-race` butuh cgo; jalankan di Linux/CI).
 
+### Catatan verifikasi AC-3 s.d. AC-7 (2026-12-08)
+
+Dijalankan terhadap PostgreSQL 16 nyata (image `postgres:16-alpine`, Docker):
+
+```bash
+TEST_DATABASE_URL='postgres://...?...sslmode=disable' \
+  go test -race -count=20 -run 'AC3|AC4|AC5|AC6|AC7|Pindah' ./internal/app/
+```
+
+Hasil: **20 ulangan berturut-turut hijau** (`ok`, 22,4 dtk), tanpa laporan data race; seluruh suite
+(`go test -race -count=1 ./...`) juga hijau. AC-5 pada tiap ulangan
+menghasilkan tepat **1×201** dan **19×409 `KUOTA_HABIS`**, dengan invarian `terpakai=1` dan status proyek `penuh`.
+AC-6 memastikan pindah ke proyek penuh tetap 409 serta penugasan lama, `terpakai` kedua proyek, dan riwayat tidak
+berubah; AC-7 memastikan pembatalan mengembalikan kuota (status kembali `terbit`) dan riwayat memuat alasannya.
+
+
 ## Deploy VPS (dapat diulang)
 
 Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BACA-SAYA.txt` dari dosen.
