@@ -1,0 +1,60 @@
+name: Test & Deploy ke VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Build & Unit Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build & Test
+        run: |
+          go build ./...
+          go test -count=1 ./...
+
+  deploy:
+    name: Deploy ke VPS via SSH
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Siapkan kunci SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Pull & Rebuild Docker Compose di VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" '
+            set -euo pipefail
+            cd ~/app
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose up -d --build --wait
+            curl -fsS http://127.0.0.1:8105/healthz
+          '
+
+      - name: Bersihkan kunci SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
