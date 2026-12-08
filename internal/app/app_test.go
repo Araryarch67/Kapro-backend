@@ -157,6 +157,99 @@ func (e *env) terpakai(kode string) (n int16, status string) {
 	return p.Terpakai, p.Status
 }
 
+type cekProyek struct {
+	KodeProyek string
+	Status     string
+	Terpakai   int64
+	Kuota      int64
+	Aktif      int64
+}
+
+type cekAksi struct {
+	Aksi   string
+	Jumlah int64
+}
+
+type cekKelompok struct {
+	KodeKelompok string
+	Aktif        int64
+}
+
+func (e *env) periksaInvarian(inginRiwayat map[string]int64) error {
+	var proyek []cekProyek
+	if err := e.db.Raw(`SELECT p.kode_proyek, p.status, p.terpakai, p.kuota_kelompok AS kuota,
+		(SELECT count(*) FROM penugasan pn WHERE pn.kode_proyek = p.kode_proyek
+			AND pn.status IN ('draf','diumumkan')) AS aktif
+		FROM proyek p ORDER BY p.kode_proyek`).Scan(&proyek).Error; err != nil {
+		return fmt.Errorf("baca proyek: %w", err)
+	}
+	for _, p := range proyek {
+		if p.Terpakai != p.Aktif {
+			return fmt.Errorf("invarian terpakai: proyek %s terpakai=%d tetapi penugasan aktif=%d", p.KodeProyek, p.Terpakai, p.Aktif)
+		}
+		if (p.Status == "penuh") != (p.Terpakai == p.Kuota) {
+			return fmt.Errorf("invarian status: proyek %s status=%s terpakai=%d kuota=%d", p.KodeProyek, p.Status, p.Terpakai, p.Kuota)
+		}
+	}
+	var ganda []cekKelompok
+	if err := e.db.Raw(`SELECT kode_kelompok, count(*) AS aktif FROM penugasan
+		WHERE status IN ('draf','diumumkan') GROUP BY kode_kelompok HAVING count(*) > 1`).Scan(&ganda).Error; err != nil {
+		return fmt.Errorf("baca penugasan aktif: %w", err)
+	}
+	if len(ganda) > 0 {
+		return fmt.Errorf("invarian kelompok: %s memiliki %d penugasan aktif", ganda[0].KodeKelompok, ganda[0].Aktif)
+	}
+	if inginRiwayat == nil {
+		return nil
+	}
+	var aksi []cekAksi
+	if err := e.db.Raw(`SELECT aksi, count(*) AS jumlah FROM riwayat_penugasan GROUP BY aksi`).Scan(&aksi).Error; err != nil {
+		return fmt.Errorf("baca riwayat: %w", err)
+	}
+	got := map[string]int64{}
+	for _, a := range aksi {
+		got[a.Aksi] = a.Jumlah
+	}
+	for _, nama := range []string{"tugaskan", "pindah", "batal", "umumkan"} {
+		if got[nama] != inginRiwayat[nama] {
+			return fmt.Errorf("invarian riwayat: aksi %s ingin %d baris, dapat %d", nama, inginRiwayat[nama], got[nama])
+		}
+	}
+	for nama, n := range got {
+		if _, ok := inginRiwayat[nama]; !ok {
+			return fmt.Errorf("invarian riwayat: aksi tak terduga %s (%d baris)", nama, n)
+		}
+	}
+	return nil
+}
+
+func (e *env) cekInvarian(inginRiwayat map[string]int64) {
+	e.t.Helper()
+	if err := e.periksaInvarian(inginRiwayat); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestInvarianMenolakTerpakaiRusak(t *testing.T) {
+	e := setup(t)
+	if err := e.periksaInvarian(map[string]int64{}); err != nil {
+		t.Fatalf("data awal harus invarian: %v", err)
+	}
+	if err := e.db.Exec(`UPDATE proyek SET terpakai = 1 WHERE kode_proyek = 'PRJ-000001'`).Error; err != nil {
+		t.Fatal(err)
+	}
+	err := e.periksaInvarian(nil)
+	if err == nil || !strings.Contains(err.Error(), "terpakai") {
+		t.Fatalf("terpakai yang dirusak manual harus terdeteksi, dapat %v", err)
+	}
+	if err := e.db.Exec(`UPDATE proyek SET terpakai = 0 WHERE kode_proyek = 'PRJ-000001'`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.periksaInvarian(nil); err != nil {
+		t.Fatalf("data yang dipulihkan harus invarian: %v", err)
+	}
+}
+
 func TestHealthzDanEnvelope(t *testing.T) {
 	e := setup(t)
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
@@ -247,6 +340,7 @@ func TestAC3AC4Kuota(t *testing.T) {
 	if n, st := e.terpakai("PRJ-000002"); n != 1 || st != "penuh" {
 		t.Fatalf("ingin terpakai 1 penuh, dapat %d %s", n, st)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000002"}), 409, "KUOTA_HABIS")
 	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}), 409, "KELOMPOK_SUDAH_DITUGASKAN")
 	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000006"}), 409, "PROYEK_BELUM_TERBIT")
@@ -254,6 +348,7 @@ func TestAC3AC4Kuota(t *testing.T) {
 	if n, _ := e.terpakai("PRJ-000001"); n != 0 {
 		t.Fatalf("kuota PRJ-000001 harus kembali 0 setelah rollback, dapat %d", n)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 }
 
 func TestAC5Paralel(t *testing.T) {
@@ -293,6 +388,7 @@ func TestAC5Paralel(t *testing.T) {
 	if n != 1 || st != "penuh" || aktif != 1 {
 		t.Fatalf("invarian terpakai=%d status=%s aktif=%d", n, st, aktif)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 }
 
 func TestAC6AC7PindahBatal(t *testing.T) {
@@ -301,6 +397,7 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
 	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000002"})
 	id := a.Penugasan.ID
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000002", "alasan": "minat kelompok berubah"}), 409, "KUOTA_HABIS")
 	var p models.Penugasan
@@ -314,6 +411,7 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	if len(awal) != 1 || awal[0].Aksi != "tugaskan" {
 		t.Fatalf("riwayat pindah gagal harus utuh: %+v", awal)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 
 	r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000003", "alasan": "minat kelompok berubah"})
 	if r.Status != 200 {
@@ -326,6 +424,7 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	if n, st := e.terpakai("PRJ-000003"); n != 1 || st != "penuh" {
 		t.Fatalf("kuota proyek tujuan harus terpakai, dapat %d/%s", n, st)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 1})
 
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "pendek"}), 422, "VALIDASI_GAGAL")
 	if r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}); r.Status != 200 {
@@ -334,12 +433,15 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	if n, st := e.terpakai("PRJ-000003"); n != 0 || st != "terbit" {
 		t.Fatalf("batal harus mengembalikan kuota, dapat %d/%s", n, st)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 1, "batal": 1})
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", baru), koor, map[string]string{"alasan": "kelompok mengundurkan diri"}), 409, "PENUGASAN_TIDAK_AKTIF")
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 1, "batal": 1})
 
 	riw := decode[[]penugasan.RiwayatDetail](t, e.req("GET", fmt.Sprintf("/api/v1/penugasan/%d/riwayat", id), koor, nil, ""))
 	if len(riw) != 3 || riw[2].Aksi != "batal" || riw[2].Alasan == nil || *riw[2].Alasan != "kelompok mengundurkan diri" {
 		t.Fatalf("riwayat salah: %+v", riw)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 1, "batal": 1})
 	if err := e.db.Exec(`UPDATE riwayat_penugasan SET alasan = 'ubah'`).Error; err == nil {
 		t.Fatal("riwayat harus menolak UPDATE")
 	}
@@ -350,6 +452,7 @@ func TestPindahBersilanganParalel(t *testing.T) {
 	koor := e.token("koordinator")
 	a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
 	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"}))
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 	// Dua kelompok pada proyek penuh mencoba saling pindah bersamaan: tidak boleh deadlock, keduanya 409 KUOTA_HABIS.
 	var wgCross sync.WaitGroup
 	crossRes := make(chan envelope, 2)
@@ -368,6 +471,7 @@ func TestPindahBersilanganParalel(t *testing.T) {
 	for r := range crossRes {
 		expect(t, r, 409, "KUOTA_HABIS")
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 
 	// Dua kelompok berebut pindah ke proyek kosong yang sama selama 10 putaran.
 	ids := []int64{a.Penugasan.ID, b.Penugasan.ID}
@@ -403,6 +507,7 @@ func TestPindahBersilanganParalel(t *testing.T) {
 		if sukses != 1 || habis != 1 {
 			t.Fatalf("putaran %d: ingin 1 sukses + 1 KUOTA_HABIS, dapat %d + %d", round, sukses, habis)
 		}
+		e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": int64(round + 1)})
 		for _, kode := range []string{"PRJ-000001", "PRJ-000002", "PRJ-000003"} {
 			if n, _ := e.terpakai(kode); n == 0 {
 				free = kode
@@ -422,6 +527,7 @@ func TestPindahBersilanganParalel(t *testing.T) {
 	if totalAktif != 2 {
 		t.Fatalf("ingin total 2 penugasan aktif, dapat %d", totalAktif)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 10})
 }
 
 func TestAC8Massal(t *testing.T) {
@@ -437,6 +543,7 @@ func TestAC8Massal(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("tidak boleh ada penugasan tersimpan, ada %d", n)
 	}
+	e.cekInvarian(map[string]int64{})
 	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-02,PRJ-000002\nKLP-03,PRJ-000003\n")
 	if r.Status != 201 || decode[struct{ Jumlah int }](t, r).Jumlah != 3 {
 		t.Fatalf("massal sah: %+v %s", r, r.Data)
@@ -444,16 +551,19 @@ func TestAC8Massal(t *testing.T) {
 	if n, st := e.terpakai("PRJ-000001"); n != 1 || st != "penuh" {
 		t.Fatalf("PRJ-000001 ingin 1 penuh, dapat %d %s", n, st)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 3})
 	r = e.csv("/api/v1/penugasan/massal", koor, "kode_kelompok,kode_proyek\nKLP-04,PRJ-000001\n")
 	if len(r.Error.Rows) != 1 || !strings.Contains(r.Error.Rows[0].Reason, "kuota") {
 		t.Fatalf("kuota tidak cukup harus dilaporkan: %+v", r.Error)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 3})
 }
 
 func TestAC9Visibilitas(t *testing.T) {
 	e := setup(t)
 	koor, mhs, mitraA, mitraB, dsn := e.token("koordinator"), e.token("5099000001"), e.token("MTR-001"), e.token("MTR-002"), e.token("DSN-001")
 	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"})
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 
 	expect(t, e.req("GET", "/api/v1/kelompok-saya/penugasan", mhs, nil, ""), 404, "PENUGASAN_TIDAK_DITEMUKAN")
 	if r := e.req("GET", "/api/v1/proyek/PRJ-000001/kelompok", mitraA, nil, ""); len(decode[[]penugasan.KelompokProyek](t, r)) != 0 {
@@ -466,6 +576,7 @@ func TestAC9Visibilitas(t *testing.T) {
 	if r := e.json("POST", "/api/v1/penugasan/umumkan", koor, nil); decode[struct{ Jumlah int }](t, r).Jumlah != 1 {
 		t.Fatalf("umumkan: %s", r.Data)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 1, "umumkan": 1})
 	if r := e.req("GET", "/api/v1/kelompok-saya/penugasan", mhs, nil, ""); r.Status != 200 {
 		t.Fatalf("mahasiswa harus melihat setelah diumumkan: %+v", r)
 	}
@@ -487,7 +598,9 @@ func TestAC10Ekspor(t *testing.T) {
 	koor := e.token("koordinator")
 	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"})
 	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 	e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", b.Penugasan.ID), koor, map[string]string{"alasan": "dibatalkan untuk tes"})
+	e.cekInvarian(map[string]int64{"tugaskan": 2, "batal": 1})
 	r := e.req("GET", "/api/v1/ekspor/penugasan.csv", koor, nil, "")
 	if got := string(r.Data); got != "kode_kelompok,kode_proyek\nKLP-02,PRJ-000003\n" {
 		t.Fatalf("ekspor: %q", got)
@@ -582,7 +695,9 @@ func TestOtorisasiDanAlurProyek(t *testing.T) {
 	if n, st := e.terpakai(kode); n != 1 || st != "penuh" {
 		t.Fatalf("ingin terpakai 1 penuh, dapat %d %s", n, st)
 	}
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": kode}), 409, "KUOTA_HABIS")
+	e.cekInvarian(map[string]int64{"tugaskan": 1})
 	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, koor, map[string]any{"judul": "Judul Baru Proyek"}), 409, "PROYEK_TIDAK_DAPAT_DIUBAH")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/tutup", mitraA, nil), 409, "PROYEK_MASIH_DITUGASKAN")
 
