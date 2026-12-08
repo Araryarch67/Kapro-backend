@@ -159,9 +159,22 @@ func (e *env) terpakai(kode string) (n int16, status string) {
 
 func TestHealthzDanEnvelope(t *testing.T) {
 	e := setup(t)
-	r := e.req("GET", "/healthz", "", nil, "")
-	if r.Status != 200 || !r.Success {
-		t.Fatalf("healthz: %+v", r)
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	res, err := e.app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 200 {
+		t.Fatalf("healthz status: %d", res.StatusCode)
+	}
+	var h struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&h); err != nil {
+		t.Fatal(err)
+	}
+	if h.Status != "ok" {
+		t.Fatalf("healthz body: %+v", h)
 	}
 	expect(t, e.req("GET", "/api/v1/proyek", "", nil, ""), 401, "TOKEN_TIDAK_VALID")
 	expect(t, e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "salah"}), 401, "KREDENSIAL_SALAH")

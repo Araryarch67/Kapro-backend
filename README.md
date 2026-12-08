@@ -3,6 +3,9 @@
 Backend Modul 3-A MyIF Capstone (tim 3-A, jalur tantangan **T4 Performa**).
 Go + [Fiber v2](https://gofiber.io) + [GORM](https://gorm.io) (driver pgx) + PostgreSQL 16 / [Neon](https://neon.tech).
 
+- URL publik (VPS): `http://77.216.195.90:8105`
+- Health check: `GET /healthz` · OpenAPI: `GET /openapi.yaml`
+
 ## Arsitektur
 
 Monolit modular: satu aplikasi, tiap fitur di folder sendiri, komponen umum di `shared/`.
@@ -118,10 +121,36 @@ termasuk 20 penugasan paralel untuk kuota terakhir (AC-5), serta tes yang memast
 `openapi.yaml` (BASE-07). Ulangi tes konkurensi: `go test -count=20 -run TestAC5 ./internal/app/`
 (`-race` butuh cgo; jalankan di Linux/CI).
 
+## Deploy VPS (dapat diulang)
+
+Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BACA-SAYA.txt` dari dosen.
+
+1. Siapkan `.env` tim (sumber rahasia, **jangan commit**). Wajib: `DATABASE_URL` (Neon `...neon.tech?...sslmode=require` atau DB lokal Compose), `JWT_SECRET` (≥32 char), `CORS_ALLOWED_ORIGINS`, `APP_PORT=8105`, `SEED_DATA=false`, `PASSWORD_AWAL` (≥8), `KOORDINATOR_PASSWORD` (≥12). Contoh bentuk: `.env.example`.
+2. Salin kode ke `~/app` dan salin `.env` ke `~/app/.env` (dan simpan salinan aman, mis. `~/capstone.env`).
+3. Jalankan:
+   ```bash
+   cd ~/app
+   docker compose up -d --build --wait
+   docker compose ps
+   curl http://localhost:8105/healthz        # => {"status":"ok"}
+   curl http://localhost:8105/openapi.yaml | head
+   ```
+4. Migrasi berjalan otomatis saat start (dicatat di `schema_migrations`). Cek: `docker compose exec db psql -U $DB_USER -d $DB_NAME -c "SELECT versi FROM schema_migrations ORDER BY versi;"`.
+5. Isi akun/data awal lewat impor CSV contoh (`docs/bruno/contoh/`, bukan seed/demo). Ambil token koordinator lalu impor berurutan:
+   ```bash
+   TOKEN=$(curl -s -X POST http://localhost:8105/api/v1/auth/login -H "Content-Type: application/json" \
+     -d '{"username":"koordinator","password":"<KOORDINATOR_PASSWORD>"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['token'])")
+   for f in mitra kelompok anggota; do
+     curl -s -X POST http://localhost:8105/api/v1/impor/$f -H "Authorization: Bearer $TOKEN" -F "berkas=@docs/bruno/contoh/$f.csv"
+   done
+   ```
+6. Verifikasi dari luar VPS: `curl http://77.216.195.90:8105/healthz` dan `curl http://77.216.195.90:8105/openapi.yaml`.
+7. Pastikan `.env`/`capstone.env` tidak masuk git (`git status`, `.gitignore` sudah mengabaikan `.env`).
+
 ## Dokumentasi API
 
 - OpenAPI: `api/openapi.yaml` atau `GET /openapi.yaml` saat server jalan.
-- Bruno: buka folder `docs/bruno` di Bruno, pilih environment **Lokal**, jalankan salah satu request di `01 Auth`
+- Bruno: buka folder `docs/bruno` di Bruno, pilih environment **Lokal** / **Produksi** (`http://77.216.195.90:8105`), jalankan salah satu request di `01 Auth`
   (token tersimpan otomatis sebagai `token_<peran>`), lalu request lain.
 
 ## T4 Performa

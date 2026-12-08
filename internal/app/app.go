@@ -55,9 +55,9 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 			err = sqlDB.PingContext(ctx)
 		}
 		if err != nil {
-			return response.Fail(c, response.New(http.StatusServiceUnavailable, "DATABASE_TIDAK_TERJANGKAU", "database tidak terjangkau"))
+			return c.Status(http.StatusServiceUnavailable).JSON(health{Status: "error"})
 		}
-		return response.OK(c, "ok", health{Status: "ok"})
+		return c.Status(http.StatusOK).JSON(health{Status: "ok"})
 	})
 	app.Get("/openapi.yaml", func(c *fiber.Ctx) error {
 		c.Set(fiber.HeaderContentType, "application/yaml")
