@@ -517,7 +517,21 @@ components:
               nama: { type: string }
               angkatan: { type: integer, nullable: true }
     HealthResponse:
-      allOf: [{ $ref: "#/components/schemas/Envelope" }, { type: object, properties: { data: { type: object, properties: { status: { type: string, example: ok } } } } }]
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                status: { type: string, example: ok }
+                database:
+                  type: object
+                  properties:
+                    status: { type: string, example: ok }
+                    latency_ms: { type: integer, example: 12 }
+                uptime_seconds: { type: integer, example: 145 }
+                timestamp: { type: string, format: date-time }
     LoginResponse:
       allOf:
         - $ref: "#/components/schemas/Envelope"

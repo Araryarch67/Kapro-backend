@@ -261,12 +261,22 @@ func TestHealthzDanEnvelope(t *testing.T) {
 		t.Fatalf("healthz status: %d", res.StatusCode)
 	}
 	var h struct {
-		Status string `json:"status"`
+		Success bool `json:"success"`
+		Status  int  `json:"status"`
+		Data    struct {
+			Status   string `json:"status"`
+			Database struct {
+				Status    string `json:"status"`
+				LatencyMs int64  `json:"latency_ms"`
+			} `json:"database"`
+			UptimeSeconds int64  `json:"uptime_seconds"`
+			Timestamp     string `json:"timestamp"`
+		} `json:"data"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&h); err != nil {
 		t.Fatal(err)
 	}
-	if h.Status != "ok" {
+	if !h.Success || h.Status != 200 || h.Data.Status != "ok" || h.Data.Database.Status != "ok" || h.Data.Timestamp == "" {
 		t.Fatalf("healthz body: %+v", h)
 	}
 	expect(t, e.req("GET", "/api/v1/proyek", "", nil, ""), 401, "TOKEN_TIDAK_VALID")
