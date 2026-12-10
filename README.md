@@ -1,7 +1,7 @@
 # KaPro Backend — Katalog Proyek Mitra dan Penugasan Kelompok
 
 Backend Modul 3-A MyIF Capstone (tim 3-A, jalur tantangan **T4 Performa**).
-Go + [Fiber v2](https://gofiber.io) + [GORM](https://gorm.io) (driver pgx) + PostgreSQL 16 / [Neon](https://neon.tech).
+Go + [Fiber v2](https://gofiber.io) + [GORM](https://gorm.io) (driver pgx) + [Neon](https://neon.tech) (PostgreSQL).
 
 - URL publik (VPS): `http://77.216.195.90:8105`
 - Health check: `GET /healthz` · OpenAPI: `GET /openapi.yaml`
@@ -58,15 +58,17 @@ Validasi gagal → `422` dengan `error.fields` (per kolom) atau `error.rows` (ba
 
 ## Menjalankan
 
-1. Salin `.env` tim dari koordinator ke akar repo (contoh bentuknya di `.env.example`).
-   - **Neon**: isi `DATABASE_URL=postgres://...neon.tech/...?sslmode=require` (pakai endpoint *pooled* boleh).
-   - **Lokal**: kosongkan `DATABASE_URL`, aplikasi memakai layanan `db` dari Compose.
+1. Salin `.env.example` menjadi `.env` di akar repo, lalu isi:
+   - `DATABASE_URL`: connection string **Neon** (`postgresql://...@ep-...-pooler.<region>.aws.neon.tech/<db>?sslmode=require`).
+   - `DATABASE_URL_UNPOOLED` (opsional, disarankan bila `DATABASE_URL` memakai `-pooler`): endpoint direct Neon untuk migrasi (`pg_advisory_lock`).
 2. Jalankan:
 
 ```bash
 docker compose up -d --build --wait
 curl http://127.0.0.1:8105/healthz
 ```
+
+Compose hanya menjalankan service `app` (hanya bind `APP_PORT`, tanpa container Postgres self-hosted).
 
 Migrasi (`db/migrations/*.sql`) dijalankan **otomatis oleh aplikasi** saat start dan dicatat di tabel `schema_migrations`,
 sehingga cara yang sama berlaku untuk Neon dan Postgres lokal. Perubahan skema = berkas bernomor baru, jangan menyunting
@@ -112,9 +114,10 @@ dilaporkan di `data.gagal`, baris lain tetap tersimpan. Penugasan massal (`POST 
 ## Tes
 
 ```bash
-docker compose --profile test up -d --wait db_test
-TEST_DATABASE_URL=postgres://capstone:<DB_PASSWORD>@127.0.0.1:5605/capstone_m3a_test?sslmode=disable go test ./...
+TEST_DATABASE_URL="postgresql://...@ep-xxxx.<region>.aws.neon.tech/neondb?sslmode=require" go test ./...
 ```
+
+Gunakan branch Neon khusus tes (jangan pakai database produksi) untuk `TEST_DATABASE_URL`.
 
 Tanpa `TEST_DATABASE_URL` tes integrasi dilewati (unit test tetap jalan). Tes integrasi mencakup AC-1 s.d. AC-10,
 termasuk 20 penugasan paralel untuk kuota terakhir (AC-5), serta tes yang memastikan setiap rute tercantum di
@@ -141,9 +144,9 @@ berubah; AC-7 memastikan pembatalan mengembalikan kuota (status kembali `terbit`
 
 Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BACA-SAYA.txt` dari dosen.
 
-1. Siapkan `.env` tim (sumber rahasia, **jangan commit**). Wajib: `DATABASE_URL` (Neon `...neon.tech?...sslmode=require` atau DB lokal Compose), `JWT_SECRET` (≥32 char), `CORS_ALLOWED_ORIGINS`, `APP_PORT=8105`, `SEED_DATA=false`, `PASSWORD_AWAL` (≥8), `KOORDINATOR_PASSWORD` (≥12). Contoh bentuk: `.env.example`.
+1. Siapkan `.env` tim (sumber rahasia, **jangan commit**). Wajib: `DATABASE_URL` (Neon `...neon.tech?...sslmode=require`), opsional `DATABASE_URL_UNPOOLED` (endpoint direct Neon untuk migrasi), `JWT_SECRET` (≥32 char), `CORS_ALLOWED_ORIGINS`, `APP_PORT=8105`, `SEED_DATA=false`, `PASSWORD_AWAL` (≥8), `KOORDINATOR_PASSWORD` (≥12). Contoh bentuk: `.env.example`.
 2. Salin kode ke `~/app` dan salin `.env` ke `~/app/.env` (dan simpan salinan aman, mis. `~/capstone.env`).
-3. Jalankan:
+3. Jalankan (hanya container `app` yang jalan dan hanya `APP_PORT=8105` yang dibuka — tidak ada container DB lokal):
    ```bash
    cd ~/app
    docker compose up -d --build --wait
@@ -151,7 +154,7 @@ Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BA
    curl http://localhost:8105/healthz        # => {"status":"ok"}
    curl http://localhost:8105/openapi.yaml | head
    ```
-4. Migrasi berjalan otomatis saat start (dicatat di `schema_migrations`). Cek: `docker compose exec db psql -U $DB_USER -d $DB_NAME -c "SELECT versi FROM schema_migrations ORDER BY versi;"`.
+4. Migrasi berjalan otomatis saat start (dicatat di `schema_migrations`). Cek dari Neon SQL Editor atau `psql "$DATABASE_URL" -c "SELECT versi FROM schema_migrations ORDER BY versi;"`.
 5. Isi akun/data awal lewat impor CSV contoh (`docs/bruno/contoh/`, bukan seed/demo). Ambil token koordinator lalu impor berurutan:
    ```bash
    TOKEN=$(curl -s -X POST http://localhost:8105/api/v1/auth/login -H "Content-Type: application/json" \

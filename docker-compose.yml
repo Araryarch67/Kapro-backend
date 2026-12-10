@@ -1,41 +1,17 @@
 # Docker Compose untuk satu tim MyIF Capstone. Salin ke akar repo, sejajar dengan Dockerfile.
 #
-#   docker compose up -d --build --wait      # bangun dan jalankan aplikasi + database
+#   docker compose up -d --build --wait      # bangun dan jalankan aplikasi (database menggunakan Neon)
 #   docker compose logs -f app                # lihat log aplikasi
-#   docker compose down                       # matikan, DATA TETAP ADA (di volume)
-#   docker compose down -v                    # matikan DAN hapus data (skrip db/migrations dijalankan ulang)
+#   docker compose down                       # matikan container
 #
-#   docker compose --profile test up -d --wait db_test     # database khusus tes integrasi
 #   docker compose --profile frontend up -d frontend       # sajikan frontend hasil build (./frontend/dist)
 #
-# Semua angka port, nama proyek, dan kata sandi dibaca dari berkas .env (lihat .env.example).
+# Semua angka port, nama proyek, dan kredensial dibaca dari berkas .env (lihat .env.example).
 # JANGAN menulis angka port langsung di berkas ini: itulah yang membuat tim bentrok di server bersama.
 
 name: ${COMPOSE_PROJECT_NAME:?Salin env/<tim>.env dari koordinator menjadi .env di akar repo}
 
 services:
-  db:
-    image: postgres:16-alpine # versi mayor dipatok, bukan "latest"
-    container_name: ${COMPOSE_PROJECT_NAME}-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${DB_USER:?}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
-      POSTGRES_DB: ${DB_NAME:?}
-    ports:
-      # host:container. Sisi container SELALU 5432; sisi host milik tim ini. Hanya 127.0.0.1.
-      - "${DB_BIND:-127.0.0.1}:${DB_PORT:?}:5432"
-    volumes:
-      - db_data:/var/lib/postgresql/data
-      # Skrip db/migrations TIDAK di-mount ke initdb: aplikasi menjalankannya sendiri saat start
-      # (tabel schema_migrations), sehingga cara yang sama berlaku untuk Neon.
-    healthcheck:
-      # "up" hanya berarti container jalan, BUKAN Postgres siap menerima koneksi.
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
-
   app:
     build:
       context: .
@@ -44,16 +20,12 @@ services:
         MAIN_PKG: ${MAIN_PKG:-./cmd/server}
     container_name: ${COMPOSE_PROJECT_NAME}-app
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       PORT: "8080" # port DI DALAM container; selalu 8080
-      # Dari dalam jaringan Compose, database dijangkau lewat nama layanan "db" dan port 5432,
-      # BUKAN lewat localhost dan BUKAN lewat DB_PORT (itu hanya untuk akses dari luar/laptop).
-      # Neon: isi DATABASE_URL di .env (postgres://...neon.tech/...?sslmode=require).
-      # Kosong: memakai layanan "db" lokal di jaringan Compose.
-      DATABASE_URL: ${DATABASE_URL:-postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable}
+      # Database Neon (wajib): postgres://USER:PASSWORD@ep-xxxx-pooler.<region>.aws.neon.tech/<db>?sslmode=require
+      DATABASE_URL: ${DATABASE_URL:?Isi DATABASE_URL Neon di .env}
+      # Opsional: endpoint direct (tanpa -pooler) khusus untuk menjalankan migrasi dengan pg_advisory_lock.
+      DATABASE_URL_UNPOOLED: ${DATABASE_URL_UNPOOLED:-}
       JWT_SECRET: ${JWT_SECRET:?}
       PASSWORD_AWAL: ${PASSWORD_AWAL:?Isi PASSWORD_AWAL di .env (kata sandi awal akun hasil impor)}
       KOORDINATOR_PASSWORD: ${KOORDINATOR_PASSWORD:-}
@@ -69,27 +41,6 @@ services:
       retries: 10
       start_period: 10s
 
-  # Database terpisah untuk tes integrasi (tantangan T1 dan tes transaksi/konkurensi), agar tes
-  # tidak menghapus data pengembangan. Data di memori (tmpfs): hilang saat container dimatikan.
-  db_test:
-    profiles: ["test"]
-    image: postgres:16-alpine
-    container_name: ${COMPOSE_PROJECT_NAME}-db-test
-    environment:
-      POSTGRES_USER: ${DB_USER:?}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
-      POSTGRES_DB: ${DB_NAME:?}_test
-    command: ["postgres", "-c", "fsync=off"] # lebih cepat; aman karena hanya untuk tes
-    ports:
-      - "${DB_BIND:-127.0.0.1}:${TEST_DB_PORT:?}:5432"
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
-
   # Menyajikan hasil build frontend (mahasiswa frontend menaruhnya di ./frontend/dist).
   frontend:
     profiles: ["frontend"]
@@ -97,9 +48,6 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME}-frontend
     restart: unless-stopped
     ports:
-      - "${FE_PORT:?}:80"
+      - "${FE_PORT:-3105}:80"
     volumes:
       - ./frontend/dist:/usr/share/nginx/html:ro
-
-volumes:
-  db_data:

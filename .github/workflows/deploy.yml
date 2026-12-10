@@ -51,7 +51,7 @@ jobs:
             cd ~/app
             git fetch origin main
             git reset --hard origin/main
-            docker compose up -d --build --wait
+            docker compose up -d --build --wait --remove-orphans
             curl -fsS http://127.0.0.1:8105/healthz
           '
 

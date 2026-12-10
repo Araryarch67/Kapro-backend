@@ -22,8 +22,20 @@ func main() {
 	if err != nil {
 		log.Fatal("membuka database: ", err)
 	}
-	if err := database.Migrate(gdb, db.Migrations, cfg.SeedData); err != nil {
+	migDB := gdb
+	if cfg.DatabaseURLUnpooled != "" {
+		migDB, err = database.Open(cfg.DatabaseURLUnpooled)
+		if err != nil {
+			log.Fatal("membuka database migrasi (unpooled): ", err)
+		}
+	}
+	if err := database.Migrate(migDB, db.Migrations, cfg.SeedData); err != nil {
 		log.Fatal(err)
+	}
+	if migDB != gdb {
+		if sqlDB, err := migDB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
 	}
 	if cfg.KoordinatorPassword != "" {
 		if err := auth.EnsureKoordinator(gdb, cfg.KoordinatorPassword); err != nil {

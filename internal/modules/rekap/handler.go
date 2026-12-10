@@ -1,11 +1,8 @@
 package rekap
 
 import (
-	"github.com/Araryarch67/Kapro-backend/internal/middleware"
-	"github.com/Araryarch67/Kapro-backend/internal/models"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/response"
 	"github.com/gofiber/fiber/v2"
-	"gorm.io/gorm"
 )
 
 type Handler struct{ Service *Service }
@@ -34,12 +31,4 @@ func (h *Handler) ExportCSV(c *fiber.Ctx) error {
 	c.Set(fiber.HeaderContentType, "text/csv; charset=utf-8")
 	c.Set(fiber.HeaderContentDisposition, `attachment; filename="penugasan.csv"`)
 	return c.Send(data)
-}
-
-func Register(r fiber.Router, db *gorm.DB) {
-	h := &Handler{Service: &Service{DB: db}}
-	koordinator := middleware.RequireRole(models.RoleKoordinator)
-	r.Get("/rekap/kelompok-belum-ditugaskan", koordinator, h.UnassignedGroups)
-	r.Get("/rekap/proyek-bersisa", koordinator, h.ProjectsWithQuota)
-	r.Get("/ekspor/penugasan.csv", koordinator, h.ExportCSV)
 }
