@@ -738,12 +738,31 @@ func TestImporIdempoten(t *testing.T) {
 	if lap.Berhasil != 1 || len(lap.Gagal) != 1 || lap.Gagal[0].Line != 3 {
 		t.Fatalf("laporan impor: %+v", lap)
 	}
+	// Baris salah dilaporkan per baris (baris lain tetap diproses), bukan crash.
+	if lap.Gagal[0].Reason == "" {
+		t.Fatalf("alasan gagal harus terisi: %+v", lap.Gagal[0])
+	}
+
+	// Impor ulang berkas sama: jumlah baris tetap (idempoten).
+	var nMitra int64
+	e.db.Model(&models.Mitra{}).Count(&nMitra)
+	r2 := e.csv("/api/v1/impor/mitra", koor, csv)
+	lap2 := decode[impor.Report](t, r2)
+	var nMitra2 int64
+	e.db.Model(&models.Mitra{}).Count(&nMitra2)
+	if nMitra2 != nMitra || lap2.Berhasil != 1 || len(lap2.Gagal) != 1 {
+		t.Fatalf("impor ulang sama harus idempoten: sebelum=%d sesudah=%d lap=%+v", nMitra, nMitra2, lap2)
+	}
+
+	// Impor ulang dengan nama diubah: nama baru tersimpan.
 	e.csv("/api/v1/impor/mitra", koor, strings.Replace(csv, "PT Baru", "PT Baru Sekali", 1))
 	var m models.Mitra
 	e.db.Take(&m, "kode_mitra = 'MTR-009'")
 	if m.Nama != "PT Baru Sekali" {
 		t.Fatalf("impor ulang harus memperbarui: %+v", m)
 	}
+
+	// NRP berpindah kelompok → kode_kelompok diperbarui, tidak ada baris ganda.
 	r = e.csv("/api/v1/impor/anggota", koor, "kode_kelompok,nrp,nama,angkatan\nKLP-02,5099000001,Andi Pratama,2023\n")
 	if decode[impor.Report](t, r).Berhasil != 1 {
 		t.Fatalf("impor anggota: %s", r.Data)
@@ -752,6 +771,33 @@ func TestImporIdempoten(t *testing.T) {
 	e.db.Table("anggota_kelompok").Select("kode_kelompok").Where("nrp = '5099000001'").Take(&kk)
 	if kk != "KLP-02" {
 		t.Fatalf("NRP sama harus pindah kelompok, dapat %s", kk)
+	}
+	var nAnggota int64
+	e.db.Table("anggota_kelompok").Where("nrp = '5099000001'").Count(&nAnggota)
+	if nAnggota != 1 {
+		t.Fatalf("NRP pindah kelompok tidak boleh membuat baris ganda, ada %d", nAnggota)
+	}
+	// Impor ulang berkas anggota yang sama: jumlah baris tetap.
+	rAnggota2 := e.csv("/api/v1/impor/anggota", koor, "kode_kelompok,nrp,nama,angkatan\nKLP-02,5099000001,Andi Pratama,2023\n")
+	lapA2 := decode[impor.Report](t, rAnggota2)
+	var nAnggota2 int64
+	e.db.Table("anggota_kelompok").Where("nrp = '5099000001'").Count(&nAnggota2)
+	if nAnggota2 != 1 || lapA2.Berhasil != 1 || len(lapA2.Gagal) != 0 {
+		t.Fatalf("impor anggota ulang harus idempoten: count=%d lap=%+v", nAnggota2, lapA2)
+	}
+
+	// Konflik peran → baris dilaporkan, bukan crash.
+	// NRP 5099000001 sudah akun mahasiswa; coba impor sebagai pembimbing (peran dosen) via kelompok.
+	konflik := e.csv("/api/v1/impor/kelompok", koor, "kode_kelompok,nama,pembimbing\nKLP-X,Kelompok X,5099000001\n")
+	lapK := decode[impor.Report](t, konflik)
+	if lapK.Berhasil != 0 || len(lapK.Gagal) != 1 || !strings.Contains(lapK.Gagal[0].Reason, "sudah dipakai peran lain") {
+		t.Fatalf("konflik peran harus dilaporkan: %+v", lapK)
+	}
+	// Konflik sebaliknya: username mitra dicoba dipakai sebagai NRP mahasiswa.
+	konflik2 := e.csv("/api/v1/impor/anggota", koor, "kode_kelompok,nrp,nama\nKLP-01,MTR-001,Nama Bentrok\n")
+	lapK2 := decode[impor.Report](t, konflik2)
+	if lapK2.Berhasil != 0 || len(lapK2.Gagal) != 1 || !strings.Contains(lapK2.Gagal[0].Reason, "sudah dipakai peran lain") {
+		t.Fatalf("konflik peran mitra->mahasiswa harus dilaporkan: %+v", lapK2)
 	}
 
 	// T04: endpoint M3-12 sudah dikeluarkan dari ruang lingkup dan harus 404.
