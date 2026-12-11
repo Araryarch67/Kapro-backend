@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"time"
 
@@ -26,6 +27,7 @@ type Options struct {
 	CORSOrigins     string
 	InitialPassword string
 	DisableLog      bool
+	LogOutput       io.Writer
 }
 
 type dbHealth struct {
@@ -49,7 +51,7 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 	})
 	app.Use(recover.New())
 	if !opt.DisableLog {
-		app.Use(logger.New())
+		app.Use(logger.New(logger.Config{Output: opt.LogOutput}))
 	}
 	if opt.CORSOrigins != "" {
 		app.Use(cors.New(cors.Config{AllowOrigins: opt.CORSOrigins, AllowHeaders: "Authorization, Content-Type"}))

@@ -14,7 +14,7 @@ func Register(public fiber.Router, db *gorm.DB, issuer token.Issuer) {
 	h := &Handler{Service: &Service{DB: db, Issuer: issuer}}
 
 	public.Post("/auth/login", limiter.New(limiter.Config{
-		Max: 5, Expiration: time.Minute, SkipSuccessfulRequests: true,
+		Max: 5, Expiration: time.Minute,
 		KeyGenerator: func(c *fiber.Ctx) string {
 			var req LoginRequest
 			_ = c.BodyParser(&req)
