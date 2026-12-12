@@ -1,0 +1,98 @@
+=== EXPLAIN (ANALYZE, BUFFERS) SEBELUM INDEKS 002 ===
+Waktu ukur : 2026-12-13T02:54:15+07:00
+Mesin      : windows/amd64 (24 CPU)
+PostgreSQL : PostgreSQL 18.7 (1a43115) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+Jumlah baris:
+  mitra                : 301
+  proyek               : 10003
+  kelompok             : 2060
+  penugasan            : 20003
+  riwayat_penugasan    : 60006
+  pengguna             : 2
+
+=== Varian 1: Tanpa filter (urut terbaru, limit 20) ===
+Limit  (cost=724.71..724.77 rows=21 width=283) (actual time=5.432..5.437 rows=21.00 loops=1)
+  Buffers: shared hit=327
+  ->  Sort  (cost=724.71..744.72 rows=8003 width=283) (actual time=5.431..5.433 rows=21.00 loops=1)
+        Sort Key: p.diterbitkan_pada DESC, p.kode_proyek DESC
+        Sort Method: top-N heapsort  Memory: 38kB
+        Buffers: shared hit=327
+        ->  Hash Join  (cost=19.68..508.94 rows=8003 width=283) (actual time=0.094..3.328 rows=8003.00 loops=1)
+              Hash Cond: (p.kode_mitra = m.kode_mitra)
+              Buffers: shared hit=327
+              ->  Seq Scan on proyek p  (cost=0.00..448.04 rows=8003 width=249) (actual time=0.011..1.394 rows=8003.00 loops=1)
+                    Filter: (status = 'terbit'::text)
+                    Rows Removed by Filter: 2000
+                    Buffers: shared hit=323
+              ->  Hash  (cost=14.30..14.30 rows=430 width=64) (actual time=0.079..0.079 rows=301.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 25kB
+                    Buffers: shared hit=4
+                    ->  Seq Scan on mitra m  (cost=0.00..14.30 rows=430 width=64) (actual time=0.005..0.034 rows=301.00 loops=1)
+                          Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=100
+Planning Time: 0.307 ms
+Execution Time: 5.477 ms
+
+=== Varian 2: Filter teknologi (go, react) ===
+Limit  (cost=568.56..568.62 rows=21 width=283) (actual time=3.672..3.676 rows=21.00 loops=1)
+  Buffers: shared hit=327
+  ->  Sort  (cost=568.56..574.47 rows=2362 width=283) (actual time=3.671..3.673 rows=21.00 loops=1)
+        Sort Key: p.diterbitkan_pada DESC, p.kode_proyek DESC
+        Sort Method: top-N heapsort  Memory: 40kB
+        Buffers: shared hit=327
+        ->  Hash Join  (cost=19.68..504.88 rows=2362 width=283) (actual time=0.099..3.020 rows=2442.00 loops=1)
+              Hash Cond: (p.kode_mitra = m.kode_mitra)
+              Buffers: shared hit=327
+              ->  Seq Scan on proyek p  (cost=0.00..473.04 rows=2362 width=249) (actual time=0.014..2.292 rows=2442.00 loops=1)
+                    Filter: ((teknologi && '{go,react}'::text[]) AND (status = 'terbit'::text))
+                    Rows Removed by Filter: 7561
+                    Buffers: shared hit=323
+              ->  Hash  (cost=14.30..14.30 rows=430 width=64) (actual time=0.079..0.079 rows=301.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 25kB
+                    Buffers: shared hit=4
+                    ->  Seq Scan on mitra m  (cost=0.00..14.30 rows=430 width=64) (actual time=0.005..0.034 rows=301.00 loops=1)
+                          Buffers: shared hit=4
+Planning Time: 0.179 ms
+Execution Time: 3.717 ms
+
+=== Varian 3: Kata kunci (q=antrean) ===
+Limit  (cost=531.40..531.40 rows=1 width=283) (actual time=8.146..8.149 rows=21.00 loops=1)
+  Buffers: shared hit=2693
+  ->  Sort  (cost=531.40..531.40 rows=1 width=283) (actual time=8.144..8.146 rows=21.00 loops=1)
+        Sort Key: p.diterbitkan_pada DESC, p.kode_proyek DESC
+        Sort Method: top-N heapsort  Memory: 39kB
+        Buffers: shared hit=2693
+        ->  Nested Loop  (cost=0.27..531.39 rows=1 width=283) (actual time=0.059..7.909 rows=790.00 loops=1)
+              Buffers: shared hit=2693
+              ->  Seq Scan on proyek p  (cost=0.00..523.06 rows=1 width=249) (actual time=0.049..6.433 rows=790.00 loops=1)
+                    Filter: ((status = 'terbit'::text) AND (((judul || ' '::text) || deskripsi) ~~* '%antrean%'::text))
+                    Rows Removed by Filter: 9213
+                    Buffers: shared hit=323
+              ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..8.29 rows=1 width=64) (actual time=0.001..0.001 rows=1.00 loops=790)
+                    Index Cond: (kode_mitra = p.kode_mitra)
+                    Index Searches: 790
+                    Buffers: shared hit=2370
+Planning Time: 0.163 ms
+Execution Time: 8.186 ms
+
+=== Varian 4: Gabungan (teknologi=flutter + q=kasir + urut=judul) ===
+Limit  (cost=564.70..564.70 rows=2 width=283) (actual time=3.123..3.126 rows=21.00 loops=1)
+  Buffers: shared hit=695
+  ->  Sort  (cost=564.70..564.70 rows=2 width=283) (actual time=3.121..3.123 rows=21.00 loops=1)
+        Sort Key: p.judul, p.kode_proyek
+        Sort Method: top-N heapsort  Memory: 39kB
+        Buffers: shared hit=695
+        ->  Nested Loop  (cost=0.27..564.69 rows=2 width=283) (actual time=0.042..3.073 rows=124.00 loops=1)
+              Buffers: shared hit=695
+              ->  Seq Scan on proyek p  (cost=0.00..548.07 rows=2 width=249) (actual time=0.026..2.835 rows=124.00 loops=1)
+                    Filter: ((teknologi && '{flutter}'::text[]) AND (status = 'terbit'::text) AND (((judul || ' '::text) || deskripsi) ~~* '%kasir%'::text))
+                    Rows Removed by Filter: 9879
+                    Buffers: shared hit=323
+              ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..8.29 rows=1 width=64) (actual time=0.001..0.001 rows=1.00 loops=124)
+                    Index Cond: (kode_mitra = p.kode_mitra)
+                    Index Searches: 124
+                    Buffers: shared hit=372
+Planning Time: 0.179 ms
+Execution Time: 3.165 ms
+

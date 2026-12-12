@@ -1,0 +1,101 @@
+=== EXPLAIN (ANALYZE, BUFFERS) SESUDAH INDEKS 002 ===
+Waktu ukur : 2026-12-13T02:54:15+07:00
+Mesin      : windows/amd64 (24 CPU)
+PostgreSQL : PostgreSQL 18.7 (1a43115) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+Jumlah baris:
+  mitra                : 301
+  proyek               : 10003
+  kelompok             : 2060
+  penugasan            : 20003
+  riwayat_penugasan    : 60006
+  pengguna             : 2
+
+=== Varian 1: Tanpa filter (urut terbaru, limit 20) ===
+Limit  (cost=0.56..5.52 rows=21 width=283) (actual time=0.055..0.127 rows=21.00 loops=1)
+  Buffers: shared hit=74 read=2
+  ->  Nested Loop  (cost=0.56..1889.73 rows=8003 width=283) (actual time=0.054..0.124 rows=21.00 loops=1)
+        Buffers: shared hit=74 read=2
+        ->  Index Scan using ix_proyek_terbit_baru on proyek p  (cost=0.28..1580.27 rows=8003 width=249) (actual time=0.038..0.062 rows=21.00 loops=1)
+              Index Searches: 1
+              Buffers: shared hit=19 read=2
+        ->  Memoize  (cost=0.28..0.31 rows=1 width=64) (actual time=0.002..0.002 rows=1.00 loops=21)
+              Cache Key: p.kode_mitra
+              Cache Mode: logical
+              Hits: 3  Misses: 18  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=55
+              ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..0.30 rows=1 width=64) (actual time=0.002..0.002 rows=1.00 loops=18)
+                    Index Cond: (kode_mitra = p.kode_mitra)
+                    Index Searches: 18
+                    Buffers: shared hit=54
+Planning:
+  Buffers: shared hit=84
+Planning Time: 0.346 ms
+Execution Time: 0.164 ms
+
+=== Varian 2: Filter teknologi (go, react) ===
+Limit  (cost=0.56..16.21 rows=21 width=283) (actual time=0.024..0.234 rows=21.00 loops=1)
+  Buffers: shared hit=113
+  ->  Nested Loop  (cost=0.56..1759.82 rows=2362 width=283) (actual time=0.023..0.231 rows=21.00 loops=1)
+        Buffers: shared hit=113
+        ->  Index Scan using ix_proyek_terbit_baru on proyek p  (cost=0.28..1600.27 rows=2362 width=249) (actual time=0.011..0.135 rows=21.00 loops=1)
+              Filter: (teknologi && '{go,react}'::text[])
+              Rows Removed by Filter: 41
+              Index Searches: 1
+              Buffers: shared hit=62
+        ->  Memoize  (cost=0.28..0.32 rows=1 width=64) (actual time=0.004..0.004 rows=1.00 loops=21)
+              Cache Key: p.kode_mitra
+              Cache Mode: logical
+              Hits: 4  Misses: 17  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=51
+              ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..0.31 rows=1 width=64) (actual time=0.004..0.004 rows=1.00 loops=17)
+                    Index Cond: (kode_mitra = p.kode_mitra)
+                    Index Searches: 17
+                    Buffers: shared hit=51
+Planning:
+  Buffers: shared hit=6 read=1
+Planning Time: 1.435 ms
+Execution Time: 0.272 ms
+
+=== Varian 3: Kata kunci (q=antrean) ===
+Limit  (cost=0.56..51.38 rows=21 width=283) (actual time=0.048..0.334 rows=21.00 loops=1)
+  Buffers: shared hit=239
+  ->  Nested Loop  (cost=0.56..1762.07 rows=728 width=283) (actual time=0.048..0.331 rows=21.00 loops=1)
+        Buffers: shared hit=239
+        ->  Index Scan using ix_proyek_terbit_baru on proyek p  (cost=0.28..1640.29 rows=728 width=249) (actual time=0.037..0.273 rows=21.00 loops=1)
+              Filter: (((judul || ' '::text) || deskripsi) ~~* '%antrean%'::text)
+              Rows Removed by Filter: 155
+              Index Searches: 1
+              Buffers: shared hit=176
+        ->  Memoize  (cost=0.28..0.38 rows=1 width=64) (actual time=0.002..0.002 rows=1.00 loops=21)
+              Cache Key: p.kode_mitra
+              Cache Mode: logical
+              Hits: 0  Misses: 21  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+              Buffers: shared hit=63
+              ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..0.37 rows=1 width=64) (actual time=0.002..0.002 rows=1.00 loops=21)
+                    Index Cond: (kode_mitra = p.kode_mitra)
+                    Index Searches: 21
+                    Buffers: shared hit=63
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.376 ms
+Execution Time: 0.369 ms
+
+=== Varian 4: Gabungan (teknologi=flutter + q=kasir + urut=judul) ===
+Limit  (cost=0.55..280.42 rows=21 width=283) (actual time=0.533..1.663 rows=21.00 loops=1)
+  Buffers: shared hit=1918 read=17
+  ->  Nested Loop  (cost=0.55..1853.01 rows=139 width=283) (actual time=0.532..1.659 rows=21.00 loops=1)
+        Buffers: shared hit=1918 read=17
+        ->  Index Scan using ix_proyek_terbit_judul on proyek p  (cost=0.28..1756.35 rows=139 width=249) (actual time=0.522..1.607 rows=21.00 loops=1)
+              Filter: ((teknologi && '{flutter}'::text[]) AND (((judul || ' '::text) || deskripsi) ~~* '%kasir%'::text))
+              Rows Removed by Filter: 1880
+              Index Searches: 1
+              Buffers: shared hit=1855 read=17
+        ->  Index Scan using mitra_pkey on mitra m  (cost=0.27..0.69 rows=1 width=64) (actual time=0.002..0.002 rows=1.00 loops=21)
+              Index Cond: (kode_mitra = p.kode_mitra)
+              Index Searches: 21
+              Buffers: shared hit=63
+Planning:
+  Buffers: shared hit=2
+Planning Time: 0.283 ms
+Execution Time: 1.695 ms
+

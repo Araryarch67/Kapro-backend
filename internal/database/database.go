@@ -55,7 +55,8 @@ func Open(url string) (*gorm.DB, error) {
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
 	sqlDB := stdlib.OpenDB(*cfg)
 	sqlDB.SetMaxOpenConns(20)
-	sqlDB.SetMaxIdleConns(2)
+	// Idle = open: koneksi ke Neon tidak dibuka-tutup tiap lonjakan (handshake TLS ~300 ms merusak p95).
+	sqlDB.SetMaxIdleConns(20)
 	sqlDB.SetConnMaxIdleTime(2 * time.Minute)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	return gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
