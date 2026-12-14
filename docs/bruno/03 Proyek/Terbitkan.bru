@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
   body: none
   auth: bearer
 }
@@ -19,7 +19,7 @@ example {
   description: Proyek diterbitkan ke katalog (diajukan → terbit)
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
     method: POST
     mode: none
   }
@@ -27,7 +27,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 3
     }
 
     status: {
@@ -43,22 +43,20 @@ example {
           "status": 200,
           "message": "Proyek diterbitkan",
           "data": {
-            "kode_proyek": "PRJ-000001",
-            "kode_mitra": "MTR-001",
-            "nama_mitra": "PT Nusantara Digital",
-            "judul": "Sistem Antrean Puskesmas",
-            "deskripsi": "Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.",
+            "kode_proyek": "PRJ-000005",
+            "kode_mitra": "MTR-003",
+            "nama_mitra": "PT Samudra Data",
+            "judul": "Prediksi Permintaan Stok",
+            "deskripsi": "Model prediksi permintaan stok gudang berbasis data historis.",
             "teknologi": [
-              "go",
-              "react",
-              "postgresql"
+              "python"
             ],
             "kuota_kelompok": 1,
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "terbit",
-            "dibuat_pada": "2026-12-05T08:00:00+07:00",
-            "diterbitkan_pada": "2026-12-05T10:00:00+07:00"
+            "dibuat_pada": "2026-12-14T17:50:16.443386+07:00",
+            "diterbitkan_pada": "2026-12-14T17:51:21.893644+07:00"
           }
         }
       '''
@@ -71,7 +69,7 @@ example {
   description: Proyek belum berstatus diajukan
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
     method: POST
     mode: none
   }

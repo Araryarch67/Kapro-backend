@@ -67,12 +67,7 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 			err = sqlDB.PingContext(ctx)
 		}
 		if err != nil {
-			return c.Status(http.StatusServiceUnavailable).JSON(response.ErrorBody{
-				Success: false,
-				Status:  http.StatusServiceUnavailable,
-				Message: "Database tidak dapat dijangkau",
-				Error:   response.ErrorDetail{Code: "DATABASE_TIDAK_TERSEDIA"},
-			})
+			return response.Fail(c, response.New(http.StatusServiceUnavailable, "DATABASE_TIDAK_TERSEDIA", "Database tidak dapat dijangkau"))
 		}
 		return response.OK(c, "Layanan sehat", health{
 			Status:        "ok",

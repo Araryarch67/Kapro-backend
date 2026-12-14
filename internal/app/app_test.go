@@ -280,6 +280,8 @@ func TestHealthzDanEnvelope(t *testing.T) {
 		t.Fatalf("healthz body: %+v", h)
 	}
 	expect(t, e.req("GET", "/api/v1/proyek", "", nil, ""), 401, "TOKEN_TIDAK_VALID")
+	expect(t, e.req("GET", "/tidak-ada", "", nil, ""), 404, "TIDAK_DITEMUKAN")
+	expect(t, e.json("POST", "/api/v1/auth/login", "", "bukan objek"), 422, "VALIDASI_GAGAL")
 	expect(t, e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "salah"}), 401, "KREDENSIAL_SALAH")
 	ok := e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "rahasia123"})
 	if ok.Status != 200 || decode[struct{ Token string }](t, ok).Token == "" {
@@ -409,6 +411,7 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	id := a.Penugasan.ID
 	e.cekInvarian(map[string]int64{"tugaskan": 2})
 
+	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000001", "alasan": "minat kelompok berubah"}), 422, "VALIDASI_GAGAL")
 	expect(t, e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/pindah", id), koor, map[string]string{"kode_proyek": "PRJ-000002", "alasan": "minat kelompok berubah"}), 409, "KUOTA_HABIS")
 	var p models.Penugasan
 	e.db.Take(&p, id)
@@ -454,6 +457,51 @@ func TestAC6AC7PindahBatal(t *testing.T) {
 	e.cekInvarian(map[string]int64{"tugaskan": 2, "pindah": 1, "batal": 1})
 	if err := e.db.Exec(`UPDATE riwayat_penugasan SET alasan = 'ubah'`).Error; err == nil {
 		t.Fatal("riwayat harus menolak UPDATE")
+	}
+	if err := e.db.Exec(`DELETE FROM riwayat_penugasan`).Error; err == nil {
+		t.Fatal("riwayat harus menolak DELETE")
+	}
+}
+
+// T23: pindah dan batal bersamaan pada penugasan yang sama -> tepat satu berhasil.
+func TestPindahDanBatalBersamaan(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	for round := 0; round < 5; round++ {
+		a := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
+		var wg sync.WaitGroup
+		res := make(chan envelope, 2)
+		for _, aksi := range []string{"pindah", "batal"} {
+			wg.Add(1)
+			go func(aksi string) {
+				defer wg.Done()
+				res <- e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/%s", a.Penugasan.ID, aksi), koor, map[string]string{"kode_proyek": "PRJ-000002", "alasan": "uji pindah dan batal"})
+			}(aksi)
+		}
+		wg.Wait()
+		close(res)
+		sukses := 0
+		for r := range res {
+			if r.Status == 200 {
+				sukses++
+			} else {
+				expect(t, r, 409, "PENUGASAN_TIDAK_AKTIF")
+			}
+		}
+		if sukses != 1 {
+			t.Fatalf("putaran %d: ingin tepat 1 sukses, dapat %d", round, sukses)
+		}
+		e.cekInvarian(nil)
+		var aktif []models.Penugasan
+		e.db.Where("kode_kelompok = 'KLP-01' AND status <> 'dibatalkan'").Find(&aktif)
+		for _, p := range aktif {
+			e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", p.ID), koor, map[string]string{"alasan": "bersihkan putaran"})
+		}
+		for _, kode := range []string{"PRJ-000001", "PRJ-000002"} {
+			if n, _ := e.terpakai(kode); n != 0 {
+				t.Fatalf("putaran %d: %s terpakai=%d", round, kode, n)
+			}
+		}
 	}
 }
 
@@ -587,6 +635,9 @@ func TestAC9Visibilitas(t *testing.T) {
 		t.Fatalf("umumkan: %s", r.Data)
 	}
 	e.cekInvarian(map[string]int64{"tugaskan": 1, "umumkan": 1})
+	if r := e.json("POST", "/api/v1/penugasan/umumkan", koor, nil); decode[struct{ Jumlah int }](t, r).Jumlah != 0 {
+		t.Fatalf("umumkan kedua harus 0: %s", r.Data)
+	}
 	if r := e.req("GET", "/api/v1/kelompok-saya/penugasan", mhs, nil, ""); r.Status != 200 {
 		t.Fatalf("mahasiswa harus melihat setelah diumumkan: %+v", r)
 	}

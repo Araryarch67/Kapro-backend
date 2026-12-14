@@ -1,7 +1,7 @@
 meta {
   name: Tutup (mitra)
   type: http
-  seq: 7
+  seq: 10
 }
 
 post {
@@ -27,7 +27,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 3
     }
 
     status: {
@@ -43,22 +43,21 @@ example {
           "status": 200,
           "message": "Proyek ditutup",
           "data": {
-            "kode_proyek": "PRJ-000001",
+            "kode_proyek": "PRJ-000007",
             "kode_mitra": "MTR-001",
             "nama_mitra": "PT Nusantara Digital",
-            "judul": "Sistem Antrean Puskesmas",
-            "deskripsi": "Aplikasi antrean daring untuk puskesmas dengan notifikasi giliran.",
+            "judul": "Aplikasi Inventaris Kantor",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor.",
             "teknologi": [
               "go",
-              "react",
-              "postgresql"
+              "react"
             ],
             "kuota_kelompok": 1,
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "ditutup",
-            "dibuat_pada": "2026-12-05T08:00:00+07:00",
-            "diterbitkan_pada": "2026-12-05T10:00:00+07:00"
+            "alasan_penolakan": "Deskripsi kebutuhan belum cukup rinci.",
+            "dibuat_pada": "2026-12-14T17:51:01.514374+07:00"
           }
         }
       '''

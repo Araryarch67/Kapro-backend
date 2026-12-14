@@ -31,7 +31,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 2
     }
 
     status: {
@@ -45,10 +45,10 @@ example {
         {
           "success": true,
           "status": 200,
-          "message": "Impor selesai",
+          "message": "Impor mitra selesai",
           "data": {
-            "diproses": 3,
-            "berhasil": 3,
+            "diproses": 1,
+            "berhasil": 1,
             "gagal": []
           }
         }
@@ -70,7 +70,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 0
     }
 
     status: {
@@ -84,11 +84,11 @@ example {
         {
           "success": false,
           "status": 422,
-          "message": "Header CSV tidak sesuai",
+          "message": "Header CSV harus: kode_mitra,nama,kontak_email",
           "error": {
             "code": "VALIDASI_GAGAL",
             "fields": {
-              "berkas": "kolom wajib: kode_mitra, nama, kontak_email"
+              "header": "kode,nama"
             }
           }
         }

@@ -25,6 +25,10 @@ body:json {
   }
 }
 
+script:post-response {
+  if (res.body && res.body.success) bru.setVar("kodeProyek", res.body.data.kode_proyek);
+}
+
 example {
   name: 201 Created
   description: Proyek dibuat sebagai draf dengan kuota bawaan 1
@@ -76,7 +80,7 @@ example {
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "draf",
-            "dibuat_pada": "2026-12-08T05:00:00+07:00"
+            "dibuat_pada": "2026-12-14T17:51:01.514374+07:00"
           }
         }
       '''

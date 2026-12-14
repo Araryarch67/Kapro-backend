@@ -1,7 +1,7 @@
 meta {
   name: Tolak (revisi)
   type: http
-  seq: 10
+  seq: 7
 }
 
 post {
@@ -38,7 +38,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 3
     }
 
     status: {
@@ -56,8 +56,9 @@ example {
           "data": {
             "kode_proyek": "PRJ-000007",
             "kode_mitra": "MTR-001",
+            "nama_mitra": "PT Nusantara Digital",
             "judul": "Aplikasi Inventaris Kantor",
-            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor.",
             "teknologi": [
               "go",
               "react"
@@ -66,8 +67,8 @@ example {
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "ditolak",
-            "dibuat_pada": "2026-12-08T05:00:00+07:00",
-            "alasan_penolakan": "Deskripsi kebutuhan belum cukup rinci."
+            "alasan_penolakan": "Deskripsi kebutuhan belum cukup rinci.",
+            "dibuat_pada": "2026-12-14T17:51:01.514374+07:00"
           }
         }
       '''
@@ -107,7 +108,7 @@ example {
         {
           "success": false,
           "status": 422,
-          "message": "Alasan tidak valid",
+          "message": "Alasan wajib 10–500 karakter",
           "error": {
             "code": "VALIDASI_GAGAL",
             "fields": {

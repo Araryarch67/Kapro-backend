@@ -27,7 +27,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 2
     }
 
     status: {
@@ -41,7 +41,7 @@ example {
         {
           "success": true,
           "status": 200,
-          "message": "Riwayat penugasan",
+          "message": "Riwayat penugasan kelompok",
           "data": [
             {
               "id": 1,
@@ -50,10 +50,34 @@ example {
               "dari_proyek": null,
               "ke_proyek": "PRJ-000001",
               "oleh": 1,
-              "nama_oleh": "Koordinator Capstone",
+              "waktu": "2026-12-14T17:51:30.047678+07:00",
+              "alasan": null,
               "kode_kelompok": "KLP-01",
-              "waktu": "2026-12-08T05:10:00+07:00",
-              "alasan": null
+              "nama_oleh": "Koordinator Capstone"
+            },
+            {
+              "id": 2,
+              "penugasan_id": 2,
+              "aksi": "pindah",
+              "dari_proyek": "PRJ-000001",
+              "ke_proyek": "PRJ-000003",
+              "oleh": 1,
+              "waktu": "2026-12-14T17:51:36.152807+07:00",
+              "alasan": "Minat kelompok lebih sesuai dengan proyek tujuan.",
+              "kode_kelompok": "KLP-01",
+              "nama_oleh": "Koordinator Capstone"
+            },
+            {
+              "id": 4,
+              "penugasan_id": 2,
+              "aksi": "batal",
+              "dari_proyek": "PRJ-000003",
+              "ke_proyek": null,
+              "oleh": 1,
+              "waktu": "2026-12-14T17:51:42.253896+07:00",
+              "alasan": "Kelompok mengundurkan diri dari proyek.",
+              "kode_kelompok": "KLP-01",
+              "nama_oleh": "Koordinator Capstone"
             }
           ]
         }

@@ -21,6 +21,10 @@ body:json {
   }
 }
 
+script:post-response {
+  if (res.body && res.body.success) bru.setVar("penugasanId", res.body.data.penugasan.id);
+}
+
 example {
   name: 201 Created
   description: Kelompok berhasil ditugaskan (status draf); proyek menjadi penuh (sisa_kuota 0)
@@ -40,7 +44,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 3
     }
 
     status: {
@@ -54,7 +58,7 @@ example {
         {
           "success": true,
           "status": 201,
-          "message": "Kelompok ditugaskan ke proyek",
+          "message": "Kelompok ditugaskan (draf)",
           "data": {
             "penugasan": {
               "id": 1,
@@ -62,7 +66,7 @@ example {
               "kode_proyek": "PRJ-000001",
               "status": "draf",
               "ditetapkan_oleh": 1,
-              "waktu": "2026-12-08T05:10:00+07:00"
+              "waktu": "2026-12-14T17:51:30.047678+07:00"
             },
             "sisa_kuota": 0
           }
@@ -91,7 +95,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 2
     }
 
     status: {

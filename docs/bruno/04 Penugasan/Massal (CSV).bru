@@ -35,7 +35,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 4
     }
 
     status: {
@@ -72,7 +72,7 @@ example {
   response: {
     headers: {
       content-type: application/json
-      x-query-count: 1
+      x-query-count: 2
     }
 
     status: {
@@ -86,10 +86,14 @@ example {
         {
           "success": false,
           "status": 422,
-          "message": "Ada baris bermasalah; tidak ada penugasan yang disimpan",
+          "message": "2 baris bermasalah; tidak ada penugasan yang disimpan",
           "error": {
             "code": "VALIDASI_GAGAL",
             "rows": [
+              {
+                "baris": 4,
+                "alasan": "kelompok KLP-01 ganda (juga di baris 2)"
+              },
               {
                 "baris": 3,
                 "alasan": "kelompok KLP-99 tidak ditemukan"
