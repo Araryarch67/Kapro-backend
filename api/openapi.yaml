@@ -333,6 +333,9 @@ paths:
     get:
       tags: [rekap]
       summary: Ekspor CSV penugasan berlaku (kode_kelompok,kode_proyek)
+      description: |
+        Memuat penugasan yang berlaku, yaitu berstatus `draf` dan `diumumkan`; penugasan `dibatalkan` tidak ikut.
+        Urut `kode_kelompok`, tanpa baris header tambahan selain `kode_kelompok,kode_proyek`.
       responses:
         "200": { description: Berkas CSV, content: { text/csv: { schema: { type: string, example: "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\n" } } } }
         "401": { $ref: "#/components/responses/Error" }

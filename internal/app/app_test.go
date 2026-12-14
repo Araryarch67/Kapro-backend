@@ -654,21 +654,250 @@ func TestAC9Visibilitas(t *testing.T) {
 	}
 }
 
+type ujiOtorisasi struct {
+	nama   string
+	method string
+	path   string
+	body   any
+	csv    string
+	mentah bool
+	siap   func(e *env, peran, tok string) string
+	peran  map[string]int
+}
+
+func (u ujiOtorisasi) kirim(e *env, path, tok string) envelope {
+	if u.csv != "" {
+		return e.csv(path, tok, u.csv)
+	}
+	if u.method == http.MethodGet {
+		return e.req(u.method, path, tok, nil, "")
+	}
+	return e.json(u.method, path, tok, u.body)
+}
+
+func penggunaPeran(peran string) string {
+	switch peran {
+	case models.RoleMahasiswa:
+		return "5099000001"
+	case models.RoleDosen:
+		return "DSN-001"
+	case models.RoleMitra:
+		return "MTR-001"
+	default:
+		return "koordinator"
+	}
+}
+
+func (e *env) siapkanDraf(tok string) string {
+	r := e.json("POST", "/api/v1/proyek", tok, map[string]any{
+		"judul": "Proyek Uji Otorisasi", "deskripsi": "Deskripsi proyek untuk uji matriks otorisasi.", "teknologi": []string{"go"},
+	})
+	if r.Status != 201 {
+		e.t.Fatalf("siapkan draf: %+v %s", r, r.Data)
+	}
+	return decode[models.Proyek](e.t, r).KodeProyek
+}
+
+func (e *env) siapkanPenugasan(kelompok, proyek string) int64 {
+	r := e.json("POST", "/api/v1/penugasan", e.token("koordinator"), map[string]string{"kode_kelompok": kelompok, "kode_proyek": proyek})
+	if r.Status != 201 {
+		e.t.Fatalf("siapkan penugasan: %+v %s", r, r.Data)
+	}
+	return decode[penugasan.Result](e.t, r).Penugasan.ID
+}
+
+func (e *env) siapkanPengumuman() {
+	r := e.json("POST", "/api/v1/penugasan/umumkan", e.token("koordinator"), nil)
+	if r.Status != 200 {
+		e.t.Fatalf("siapkan pengumuman: %+v %s", r, r.Data)
+	}
+}
+
+func matriksOtorisasi() []ujiOtorisasi {
+	semua := map[string]int{
+		models.RoleMahasiswa: 200, models.RoleDosen: 200, models.RoleMitra: 200, models.RoleKoordinator: 200,
+	}
+	koordinator := map[string]int{models.RoleKoordinator: 200}
+	mitra := map[string]int{models.RoleMitra: 201}
+	return []ujiOtorisasi{
+		{nama: "impor mitra", method: http.MethodPost, path: "/api/v1/impor/mitra",
+			csv: "kode_mitra,nama,kontak_email\nMTR-009,PT Uji,uji@contoh.example\n", peran: koordinator},
+		{nama: "impor kelompok", method: http.MethodPost, path: "/api/v1/impor/kelompok",
+			csv: "kode_kelompok,nama,pembimbing\nKLP-09,Kelompok Uji,DSN-001\n", peran: koordinator},
+		{nama: "impor anggota", method: http.MethodPost, path: "/api/v1/impor/anggota",
+			csv: "kode_kelompok,nrp,nama\nKLP-01,5099000099,Uji Anggota\n", peran: koordinator},
+		{nama: "katalog proyek", method: http.MethodGet, path: "/api/v1/proyek", peran: semua},
+		{nama: "buat proyek", method: http.MethodPost, path: "/api/v1/proyek",
+			body: map[string]any{"judul": "Proyek Baru Matriks", "deskripsi": "Deskripsi proyek baru untuk uji matriks.", "teknologi": []string{"go"}}, peran: mitra},
+		{nama: "proyek saya", method: http.MethodGet, path: "/api/v1/proyek-saya", peran: map[string]int{models.RoleMitra: 200}},
+		{nama: "moderasi proyek", method: http.MethodGet, path: "/api/v1/moderasi/proyek", peran: koordinator},
+		{nama: "detail proyek", method: http.MethodGet, path: "/api/v1/proyek/PRJ-000001", peran: semua},
+		{nama: "ubah proyek", method: http.MethodPatch, path: "/api/v1/proyek/PRJ-000006",
+			body: map[string]any{"deskripsi": "Deskripsi baru proyek untuk uji matriks otorisasi."},
+			siap: func(e *env, peran, tok string) string {
+				if peran == models.RoleMitra {
+					return "/api/v1/proyek/" + e.siapkanDraf(tok)
+				}
+				return "/api/v1/proyek/PRJ-000006"
+			}, peran: map[string]int{models.RoleMitra: 200, models.RoleKoordinator: 200}},
+		{nama: "ajukan proyek", method: http.MethodPost, path: "/api/v1/proyek/PRJ-000006/ajukan",
+			siap: func(e *env, peran, tok string) string {
+				return "/api/v1/proyek/" + e.siapkanDraf(tok) + "/ajukan"
+			}, peran: map[string]int{models.RoleMitra: 200}},
+		{nama: "tutup proyek", method: http.MethodPost, path: "/api/v1/proyek/PRJ-000001/tutup", peran: map[string]int{models.RoleMitra: 200}},
+		{nama: "terbitkan proyek", method: http.MethodPost, path: "/api/v1/proyek/PRJ-000005/terbitkan", peran: koordinator},
+		{nama: "tolak proyek", method: http.MethodPost, path: "/api/v1/proyek/PRJ-000005/tolak",
+			body: map[string]string{"alasan": "alasan penolakan untuk uji otorisasi"}, peran: koordinator},
+		{nama: "tugaskan kelompok", method: http.MethodPost, path: "/api/v1/penugasan",
+			body: map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}, peran: map[string]int{models.RoleKoordinator: 201}},
+		{nama: "penugasan massal", method: http.MethodPost, path: "/api/v1/penugasan/massal",
+			csv: "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\n", peran: map[string]int{models.RoleKoordinator: 201}},
+		{nama: "umumkan penugasan", method: http.MethodPost, path: "/api/v1/penugasan/umumkan", peran: koordinator},
+		{nama: "daftar penugasan", method: http.MethodGet, path: "/api/v1/penugasan",
+			peran: map[string]int{models.RoleKoordinator: 200, models.RoleDosen: 200}},
+		{nama: "pindah penugasan", method: http.MethodPost, path: "/api/v1/penugasan/1/pindah",
+			body: map[string]string{"kode_proyek": "PRJ-000002", "alasan": "pindah untuk uji matriks otorisasi"},
+			siap: func(e *env, peran, tok string) string {
+				id := e.siapkanPenugasan("KLP-01", "PRJ-000001")
+				return fmt.Sprintf("/api/v1/penugasan/%d/pindah", id)
+			}, peran: koordinator},
+		{nama: "batal penugasan", method: http.MethodPost, path: "/api/v1/penugasan/1/batal",
+			body: map[string]string{"alasan": "batal untuk uji matriks otorisasi"},
+			siap: func(e *env, peran, tok string) string {
+				id := e.siapkanPenugasan("KLP-01", "PRJ-000001")
+				return fmt.Sprintf("/api/v1/penugasan/%d/batal", id)
+			}, peran: koordinator},
+		{nama: "riwayat penugasan", method: http.MethodGet, path: "/api/v1/penugasan/1/riwayat",
+			siap: func(e *env, peran, tok string) string {
+				id := e.siapkanPenugasan("KLP-01", "PRJ-000001")
+				return fmt.Sprintf("/api/v1/penugasan/%d/riwayat", id)
+			}, peran: koordinator},
+		{nama: "semua riwayat", method: http.MethodGet, path: "/api/v1/riwayat-penugasan", peran: koordinator},
+		{nama: "penugasan kelompok saya", method: http.MethodGet, path: "/api/v1/kelompok-saya/penugasan",
+			siap: func(e *env, peran, tok string) string {
+				e.siapkanPenugasan("KLP-01", "PRJ-000001")
+				e.siapkanPengumuman()
+				return "/api/v1/kelompok-saya/penugasan"
+			}, peran: map[string]int{models.RoleMahasiswa: 200}},
+		{nama: "kelompok pada proyek", method: http.MethodGet, path: "/api/v1/proyek/PRJ-000001/kelompok",
+			siap: func(e *env, peran, tok string) string {
+				e.siapkanPenugasan("KLP-01", "PRJ-000001")
+				e.siapkanPengumuman()
+				return "/api/v1/proyek/PRJ-000001/kelompok"
+			}, peran: map[string]int{models.RoleMitra: 200, models.RoleKoordinator: 200}},
+		{nama: "rekap kelompok belum ditugaskan", method: http.MethodGet, path: "/api/v1/rekap/kelompok-belum-ditugaskan", peran: koordinator},
+		{nama: "rekap proyek bersisa", method: http.MethodGet, path: "/api/v1/rekap/proyek-bersisa", peran: koordinator},
+		{nama: "ekspor penugasan", method: http.MethodGet, path: "/api/v1/ekspor/penugasan.csv", mentah: true, peran: koordinator},
+	}
+}
+
+func TestAC9MatriksOtorisasi(t *testing.T) {
+	e := setup(t)
+	peran := []string{models.RoleMahasiswa, models.RoleDosen, models.RoleMitra, models.RoleKoordinator}
+	for _, u := range matriksOtorisasi() {
+		u := u
+		t.Run(u.nama, func(t *testing.T) {
+			for _, p := range peran {
+				p := p
+				t.Run(p, func(t *testing.T) {
+					tx := e.db.Begin()
+					if tx.Error != nil {
+						t.Fatal(tx.Error)
+					}
+					defer tx.Rollback()
+					sub := &env{t: t, db: tx, app: New(tx, Options{JWTSecret: secret, InitialPassword: "awal-123", DisableLog: true})}
+					tok := sub.token(penggunaPeran(p))
+					path := u.path
+					ingin, boleh := u.peran[p]
+					if boleh && u.siap != nil {
+						path = u.siap(sub, p, tok)
+					}
+					got := u.kirim(sub, path, tok)
+					if boleh {
+						if got.Status != ingin || (!got.Success && !u.mentah) {
+							t.Fatalf("%s %s sebagai %s: ingin %d sukses, dapat %d %s: %s", u.method, path, p, ingin, got.Status, got.Error.Code, got.Message)
+						}
+						return
+					}
+					if got.Status != 403 && got.Status != 404 {
+						t.Fatalf("%s %s sebagai %s: ingin 403/404, dapat %d %s: %s", u.method, path, p, got.Status, got.Error.Code, got.Message)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestAC9TanpaToken(t *testing.T) {
+	e := setup(t)
+	for _, u := range matriksOtorisasi() {
+		u := u
+		t.Run(u.nama, func(t *testing.T) {
+			expect(t, u.kirim(e, u.path, ""), 401, "TOKEN_TIDAK_VALID")
+		})
+	}
+}
+
+func TestAC9OtorisasiObjek(t *testing.T) {
+	e := setup(t)
+	mhs, dsn, mitraA, mitraB, koor := e.token("5099000001"), e.token("DSN-001"), e.token("MTR-001"), e.token("MTR-002"), e.token("koordinator")
+	kasus := []struct {
+		nama, method, path, tok, kode string
+		body                          any
+		status                        int
+	}{
+		{"detail draf pemilik mitra", http.MethodGet, "/api/v1/proyek/PRJ-000006", mitraB, "", nil, 200},
+		{"detail draf koordinator", http.MethodGet, "/api/v1/proyek/PRJ-000006", koor, "", nil, 200},
+		{"detail draf mitra lain", http.MethodGet, "/api/v1/proyek/PRJ-000006", mitraA, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+		{"detail draf dosen", http.MethodGet, "/api/v1/proyek/PRJ-000006", dsn, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+		{"detail draf mahasiswa", http.MethodGet, "/api/v1/proyek/PRJ-000006", mhs, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+		{"ubah draf mitra lain", http.MethodPatch, "/api/v1/proyek/PRJ-000006", mitraA, "PROYEK_TIDAK_DITEMUKAN",
+			map[string]any{"deskripsi": "Deskripsi baru proyek untuk uji otorisasi objek."}, 404},
+		{"ajukan draf mitra lain", http.MethodPost, "/api/v1/proyek/PRJ-000006/ajukan", mitraA, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+		{"tutup proyek mitra lain", http.MethodPost, "/api/v1/proyek/PRJ-000001/tutup", mitraB, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+		{"kelompok proyek mitra lain", http.MethodGet, "/api/v1/proyek/PRJ-000003/kelompok", mitraA, "PROYEK_TIDAK_DITEMUKAN", nil, 404},
+	}
+	for _, k := range kasus {
+		k := k
+		t.Run(k.nama, func(t *testing.T) {
+			var got envelope
+			if k.method == http.MethodGet {
+				got = e.req(k.method, k.path, k.tok, nil, "")
+			} else {
+				got = e.json(k.method, k.path, k.tok, k.body)
+			}
+			if got.Status != k.status {
+				t.Fatalf("%s %s: ingin %d, dapat %d %s: %s", k.method, k.path, k.status, got.Status, got.Error.Code, got.Message)
+			}
+			if k.kode != "" && got.Error.Code != k.kode {
+				t.Fatalf("%s %s: ingin kode %s, dapat %s", k.method, k.path, k.kode, got.Error.Code)
+			}
+		})
+	}
+}
+
 func TestAC10Ekspor(t *testing.T) {
 	e := setup(t)
 	koor := e.token("koordinator")
-	e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-02", "kode_proyek": "PRJ-000003"})
-	b := decode[penugasan.Result](t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-000001"}))
-	e.cekInvarian(map[string]int64{"tugaskan": 2})
-	e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", b.Penugasan.ID), koor, map[string]string{"alasan": "dibatalkan untuk tes"})
-	e.cekInvarian(map[string]int64{"tugaskan": 2, "batal": 1})
-	r := e.req("GET", "/api/v1/ekspor/penugasan.csv", koor, nil, "")
-	if got := string(r.Data); got != "kode_kelompok,kode_proyek\nKLP-02,PRJ-000003\n" {
+	e.siapkanPenugasan("KLP-01", "PRJ-000001")
+	b := e.siapkanPenugasan("KLP-02", "PRJ-000003")
+	e.siapkanPengumuman()
+	e.siapkanPenugasan("KLP-03", "PRJ-000002")
+	r := e.json("POST", fmt.Sprintf("/api/v1/penugasan/%d/batal", b), koor, map[string]string{"alasan": "dibatalkan untuk tes"})
+	if r.Status != 200 {
+		t.Fatalf("batal: %+v %s", r, r.Data)
+	}
+	e.cekInvarian(map[string]int64{"tugaskan": 3, "umumkan": 2, "batal": 1})
+	r = e.req("GET", "/api/v1/ekspor/penugasan.csv", koor, nil, "")
+	if got := string(r.Data); got != "kode_kelompok,kode_proyek\nKLP-01,PRJ-000001\nKLP-03,PRJ-000002\n" {
 		t.Fatalf("ekspor: %q", got)
 	}
+	if strings.Contains(string(r.Data), "KLP-02") || strings.Contains(string(r.Data), "PRJ-000003") {
+		t.Fatalf("ekspor tidak boleh memuat penugasan dibatalkan: %q", r.Data)
+	}
 	rekap := decode[[]models.Kelompok](t, e.req("GET", "/api/v1/rekap/kelompok-belum-ditugaskan", koor, nil, ""))
-	if len(rekap) != 3 {
-		t.Fatalf("ingin 3 kelompok belum ditugaskan, dapat %d", len(rekap))
+	if len(rekap) != 2 {
+		t.Fatalf("ingin 2 kelompok belum ditugaskan, dapat %d", len(rekap))
 	}
 }
 
