@@ -39,3 +39,18 @@ Thumbs.db
 # --- Lain-lain ---
 tmp/
 *.log
+
+# --- Konfigurasi AI agent (lokal tiap anggota) ---
+.claude/
+.codex/
+.cursor/
+.cursorrules
+.gemini/
+.windsurf/
+.windsurfrules
+.aider*
+.continue/
+.github/copilot-instructions.md
+CLAUDE.local.md
+.mcp.json
+skills-lock.json
