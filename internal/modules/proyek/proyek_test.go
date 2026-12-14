@@ -29,7 +29,7 @@ func TestProyekRequestValidate(t *testing.T) {
 		"judul":          {Judul: ptr("abc")},
 		"deskripsi":      {Deskripsi: ptr("pendek")},
 		"teknologi":      {Teknologi: &[]string{}},
-		"kuota_kelompok": {KuotaKelompok: ptr(2)},
+		"kuota_kelompok": {KuotaKelompok: ptr(4)},
 	}
 	for field, req := range invalid {
 		if errs := req.Validate(false); errs[field] == "" {

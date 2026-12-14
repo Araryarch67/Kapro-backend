@@ -13,4 +13,6 @@ func Register(r fiber.Router, db *gorm.DB, initialPassword string) {
 	g.Post("/mitra", h.Mitra)
 	g.Post("/kelompok", h.Kelompok)
 	g.Post("/anggota", h.Anggota)
+	g.Post("/dosen", h.Dosen)
+	g.Post("/proyek", h.Proyek)
 }

@@ -68,7 +68,7 @@ example {
           "status": 201,
           "message": "Proyek dibuat sebagai draf",
           "data": {
-            "kode_proyek": "PRJ-000007",
+            "kode_proyek": "PRJ-000001",
             "kode_mitra": "MTR-001",
             "judul": "Aplikasi Inventaris Kantor",
             "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
@@ -80,7 +80,7 @@ example {
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "draf",
-            "dibuat_pada": "2026-12-14T17:51:01.514374+07:00"
+            "dibuat_pada": "2026-12-14T21:19:19.304353+07:00"
           }
         }
       '''
@@ -90,7 +90,7 @@ example {
 
 example {
   name: 422 Unprocessable Entity
-  description: Validasi gagal (mis. kuota_kelompok != 1 atau judul terlalu pendek)
+  description: Validasi gagal (mis. kuota_kelompok di luar 1–3 atau judul terlalu pendek)
 
   request: {
     url: {{baseUrl}}/api/v1/proyek
@@ -98,13 +98,12 @@ example {
     mode: json
     body:json: {
       {
-        "judul": "Aplikasi Inventaris Kantor",
+        "judul": "abc",
         "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan.",
         "teknologi": [
-          "go",
-          "react"
+          "go"
         ],
-        "kuota_kelompok": 2
+        "kuota_kelompok": 4
       }
     }
   }
@@ -130,7 +129,8 @@ example {
           "error": {
             "code": "VALIDASI_GAGAL",
             "fields": {
-              "kuota_kelompok": "kuota proyek tetap 1"
+              "judul": "panjang 5–200 karakter",
+              "kuota_kelompok": "1–3 kelompok"
             }
           }
         }

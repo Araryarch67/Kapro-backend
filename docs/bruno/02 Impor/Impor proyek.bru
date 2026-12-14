@@ -1,0 +1,58 @@
+meta {
+  name: Impor proyek
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/impor/proyek
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:multipart-form {
+  berkas: @file(contoh/proyek.csv)
+}
+
+example {
+  name: 200 OK
+  description: Laporan impor proyek; proyek langsung terbit, kode_proyek mengikuti berkas
+
+  request: {
+    url: {{baseUrl}}/api/v1/impor/proyek
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 36
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Impor proyek selesai",
+          "data": {
+            "diproses": 18,
+            "berhasil": 18,
+            "gagal": []
+          }
+        }
+      '''
+    }
+  }
+}

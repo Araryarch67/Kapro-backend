@@ -1,11 +1,11 @@
 meta {
   name: Terbitkan
   type: http
-  seq: 9
+  seq: 7
 }
 
 post {
-  url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
+  url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
   body: none
   auth: bearer
 }
@@ -19,7 +19,7 @@ example {
   description: Proyek diterbitkan ke katalog (diajukan → terbit)
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
     method: POST
     mode: none
   }
@@ -43,20 +43,21 @@ example {
           "status": 200,
           "message": "Proyek diterbitkan",
           "data": {
-            "kode_proyek": "PRJ-000005",
-            "kode_mitra": "MTR-003",
-            "nama_mitra": "PT Samudra Data",
-            "judul": "Prediksi Permintaan Stok",
-            "deskripsi": "Model prediksi permintaan stok gudang berbasis data historis.",
+            "kode_proyek": "PRJ-000001",
+            "kode_mitra": "MTR-001",
+            "nama_mitra": "Bank Arta Nusantara",
+            "judul": "Aplikasi Inventaris Kantor",
+            "deskripsi": "Pencatatan inventaris barang kantor beserta laporan bulanan dan ekspor.",
             "teknologi": [
-              "python"
+              "go",
+              "react"
             ],
             "kuota_kelompok": 1,
             "terpakai": 0,
             "sisa_kuota": 1,
             "status": "terbit",
-            "dibuat_pada": "2026-12-14T17:50:16.443386+07:00",
-            "diterbitkan_pada": "2026-12-14T17:51:21.893644+07:00"
+            "dibuat_pada": "2026-12-14T21:19:19.304353+07:00",
+            "diterbitkan_pada": "2026-12-14T21:19:45.815241+07:00"
           }
         }
       '''
@@ -69,7 +70,7 @@ example {
   description: Proyek belum berstatus diajukan
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/{{kodeProyekDiajukan}}/terbitkan
+    url: {{baseUrl}}/api/v1/proyek/{{kodeProyek}}/terbitkan
     method: POST
     mode: none
   }
@@ -91,7 +92,7 @@ example {
         {
           "success": false,
           "status": 409,
-          "message": "proyek berstatus draf tidak dapat di-terbitkan",
+          "message": "proyek berstatus ditolak tidak dapat di-terbitkan",
           "error": {
             "code": "STATUS_TIDAK_SESUAI"
           }

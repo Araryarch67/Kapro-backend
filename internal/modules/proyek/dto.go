@@ -51,8 +51,8 @@ func (r *ProyekRequest) Validate(required bool) map[string]string {
 	} else if required {
 		errs["teknologi"] = "wajib diisi"
 	}
-	if r.KuotaKelompok != nil && *r.KuotaKelompok != 1 {
-		errs["kuota_kelompok"] = "kuota proyek tetap 1"
+	if r.KuotaKelompok != nil && (*r.KuotaKelompok < 1 || *r.KuotaKelompok > 3) {
+		errs["kuota_kelompok"] = "1–3 kelompok"
 	}
 	return errs
 }

@@ -1,0 +1,58 @@
+meta {
+  name: Impor dosen
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/impor/dosen
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token_koordinator}}
+}
+
+body:multipart-form {
+  berkas: @file(contoh/dosen.csv)
+}
+
+example {
+  name: 200 OK
+  description: Laporan impor dosen (idempoten, parsial)
+
+  request: {
+    url: {{baseUrl}}/api/v1/impor/dosen
+    method: POST
+    mode: multipartForm
+  }
+
+  response: {
+    headers: {
+      content-type: application/json
+      x-query-count: 8
+    }
+
+    status: {
+      code: 200
+      text: OK
+    }
+
+    body: {
+      type: json
+      content: '''
+        {
+          "success": true,
+          "status": 200,
+          "message": "Impor dosen selesai",
+          "data": {
+            "diproses": 8,
+            "berhasil": 8,
+            "gagal": []
+          }
+        }
+      '''
+    }
+  }
+}

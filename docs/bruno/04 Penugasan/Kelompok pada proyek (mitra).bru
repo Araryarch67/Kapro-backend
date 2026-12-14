@@ -5,7 +5,7 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/api/v1/proyek/PRJ-000001/kelompok
+  url: {{baseUrl}}/api/v1/proyek/PRJ-2026-1-001/kelompok
   body: none
   auth: bearer
 }
@@ -19,7 +19,7 @@ example {
   description: Daftar kelompok pada proyek milik mitra (tanpa NRP/email anggota)
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/PRJ-000001/kelompok
+    url: {{baseUrl}}/api/v1/proyek/PRJ-2026-1-001/kelompok
     method: GET
     mode: none
   }
@@ -44,16 +44,28 @@ example {
           "message": "Kelompok pada proyek",
           "data": [
             {
-              "kode_kelompok": "KLP-01",
-              "nama": "Kelompok Elang",
+              "kode_kelompok": "CP-2026-1-01",
+              "nama": "Tim 01",
               "status": "diumumkan",
               "anggota": [
                 {
-                  "nama": "Andi Pratama",
+                  "nama": "Bening Anindita",
                   "angkatan": 2023
                 },
                 {
-                  "nama": "Bunga Lestari",
+                  "nama": "Fitri Firmansyah",
+                  "angkatan": 2023
+                },
+                {
+                  "nama": "Kemal Kusuma",
+                  "angkatan": 2023
+                },
+                {
+                  "nama": "Nurul Mahendra",
+                  "angkatan": 2023
+                },
+                {
+                  "nama": "Ulya Mahendra",
                   "angkatan": 2023
                 }
               ]
@@ -70,7 +82,7 @@ example {
   description: Proyek bukan milik mitra yang login
 
   request: {
-    url: {{baseUrl}}/api/v1/proyek/PRJ-000001/kelompok
+    url: {{baseUrl}}/api/v1/proyek/PRJ-2026-1-001/kelompok
     method: GET
     mode: none
   }

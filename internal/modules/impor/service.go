@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/mail"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/Araryarch67/Kapro-backend/internal/models"
 	"github.com/Araryarch67/Kapro-backend/internal/modules/auth"
+	"github.com/Araryarch67/Kapro-backend/internal/modules/proyek"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/csvreader"
 	"github.com/Araryarch67/Kapro-backend/internal/shared/response"
 	"golang.org/x/crypto/bcrypt"
@@ -163,6 +166,74 @@ func (s *Service) Anggota(ctx context.Context, data []byte) (*Report, error) {
 				ON CONFLICT (nrp) DO UPDATE SET kode_kelompok = EXCLUDED.kode_kelompok, nama = EXCLUDED.nama,
 				angkatan = COALESCE(EXCLUDED.angkatan, anggota_kelompok.angkatan)`,
 				r.Cols["kode_kelompok"], r.Cols["nrp"], r.Cols["nama"], angkatan).Error
+		},
+	})
+}
+
+func (s *Service) Dosen(ctx context.Context, data []byte) (*Report, error) {
+	return s.run(ctx, data, spec{
+		required: []string{"kode_dosen", "nama"}, optional: []string{"email"}, key: "kode_dosen",
+		save: func(tx *gorm.DB, hash string, r csvreader.Row) (string, error) {
+			if v := r.Cols["email"]; v != "" {
+				if _, err := mail.ParseAddress(v); err != nil {
+					return "email tidak valid", nil
+				}
+			}
+			ok, err := upsertUser(tx, hash, r.Cols["kode_dosen"], models.RoleDosen, r.Cols["nama"], true)
+			if err != nil || !ok {
+				return "username " + r.Cols["kode_dosen"] + " sudah dipakai peran lain", err
+			}
+			return "", nil
+		},
+	})
+}
+
+// Proyek dari CSV koordinator langsung berstatus terbit; kode_proyek mengikuti berkas (data client).
+func (s *Service) Proyek(ctx context.Context, data []byte) (*Report, error) {
+	return s.run(ctx, data, spec{
+		required: []string{"kode_proyek", "kode_mitra", "judul", "deskripsi", "teknologi"}, optional: []string{"kuota_kelompok"}, key: "kode_proyek",
+		save: func(tx *gorm.DB, _ string, r csvreader.Row) (string, error) {
+			kuota := 1
+			if v := r.Cols["kuota_kelompok"]; v != "" {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					return "kuota_kelompok tidak valid", nil
+				}
+				kuota = n
+			}
+			judul, deskripsi, teknologi := r.Cols["judul"], r.Cols["deskripsi"], strings.Split(r.Cols["teknologi"], ";")
+			req := proyek.ProyekRequest{Judul: &judul, Deskripsi: &deskripsi, Teknologi: &teknologi, KuotaKelompok: &kuota}
+			if errs := req.Validate(true); len(errs) > 0 {
+				keys := make([]string, 0, len(errs))
+				for k := range errs {
+					keys = append(keys, k)
+				}
+				sort.Strings(keys)
+				return keys[0] + ": " + errs[keys[0]], nil
+			}
+			var mitra int64
+			if err := tx.Model(&models.Mitra{}).Where("kode_mitra = ?", r.Cols["kode_mitra"]).Count(&mitra).Error; err != nil {
+				return "", err
+			}
+			if mitra == 0 {
+				return "mitra " + r.Cols["kode_mitra"] + " tidak ditemukan", nil
+			}
+			res := tx.Exec(`INSERT INTO proyek (kode_proyek, kode_mitra, judul, deskripsi, teknologi, kuota_kelompok, status, diterbitkan_pada)
+				VALUES (?, ?, ?, ?, ?, ?, 'terbit', now())
+				ON CONFLICT (kode_proyek) DO UPDATE SET judul = EXCLUDED.judul, deskripsi = EXCLUDED.deskripsi,
+					teknologi = EXCLUDED.teknologi, kuota_kelompok = EXCLUDED.kuota_kelompok,
+					status = CASE WHEN proyek.status IN ('terbit','penuh')
+						THEN CASE WHEN proyek.terpakai = EXCLUDED.kuota_kelompok THEN 'penuh' ELSE 'terbit' END
+						ELSE proyek.status END
+				WHERE proyek.kode_mitra = EXCLUDED.kode_mitra AND proyek.terpakai <= EXCLUDED.kuota_kelompok`,
+				r.Cols["kode_proyek"], r.Cols["kode_mitra"], *req.Judul, *req.Deskripsi, models.TextArray(*req.Teknologi), kuota)
+			if res.Error != nil {
+				return "", res.Error
+			}
+			if res.RowsAffected == 0 {
+				return "proyek " + r.Cols["kode_proyek"] + " milik mitra lain atau kuota di bawah penugasan aktif", nil
+			}
+			return "", nil
 		},
 	})
 }

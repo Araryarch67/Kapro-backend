@@ -16,7 +16,7 @@ cmd/
   seedgen/           pembangkit data uji besar T4 (benih tetap)
   performa/          runner ukur T4 (EXPLAIN sebelum/sesudah + OFFSET vs keyset)
 api/openapi.yaml     kontrak API (disematkan ke biner, GET /openapi.yaml)
-db/migrations/       skrip SQL berurutan (001 skema, 002 indeks katalog, 003 tanggal terbit, 004 kuota=1, 005 hapus tabel lama, 900 seed)
+db/migrations/       skrip SQL berurutan (001 skema, 002 indeks katalog, 003 tanggal terbit, 004 kuota=1, 005 hapus tabel lama, 006 kuota 1–3 sesuai data client, 900 seed data client)
 docs/bruno/          koleksi Bruno untuk mencoba semua endpoint
 loadtest/            skrip k6 uji beban katalog
 internal/
@@ -29,7 +29,7 @@ internal/
     auth/            M3 BASE-01  login + JWT
     proyek/          M3-02..04   proyek mitra, moderasi, katalog (keyset)
     penugasan/       M3-05..10   tugaskan, pindah, batal, massal, umumkan, riwayat
-    impor/           M3-01       impor CSV mitra/kelompok/anggota
+    impor/           M3-01       impor CSV dosen/mitra/kelompok/anggota/proyek
     rekap/           M3-11       rekap + ekspor CSV
   shared/            komponen reusable
     response/        envelope JSON + error.go (ErrorHandler, AppError → status + kode)
@@ -87,24 +87,33 @@ Tanpa Docker: `DATABASE_URL=... JWT_SECRET=... go run ./cmd/server`.
 
 ### Akun demo (`SEED_DATA=true`, fiktif, kata sandi `rahasia123`)
 
+`900_seed.sql` berisi data client (`data-seed/`, periode 2026-1): berkas bersama + `modul-3`. Isinya 8 dosen, 12 mitra,
+9 kelompok (`CP-2026-1-01` … `09`), 41 anggota, 42 akun mahasiswa (satu belum berkelompok: `5025229205`), dan 18 proyek
+terbit `PRJ-2026-1-001` … `018` berkuota 1–3. Penugasan sengaja kosong; unggah `docs/bruno/contoh/penugasan.csv`
+(= `modul-3/penugasan_massal.csv`) untuk menugaskan kelompok 01–09 ke proyek 001–009.
+
 | Peran | Username |
 |---|---|
 | koordinator | `koordinator` |
-| mitra | `MTR-001`, `MTR-002`, `MTR-003` |
-| dosen | `DSN-001`, `DSN-002` |
-| mahasiswa | `5099000001` … `5099000008` |
+| mitra | `MTR-001` … `MTR-012` |
+| dosen | `RWS`, `HPR`, `ANK`, `BSW`, `FAR`, … (lihat `docs/bruno/contoh/dosen.csv`) |
+| mahasiswa | NRP di `docs/bruno/contoh/anggota.csv`, mis. `5025239233` (CP-2026-1-01) |
+
+Fixture tes otomatis terpisah di `internal/app/testdata/seed.sql` agar tes tidak bergantung pada data demo.
 
 Akun hasil impor CSV memakai kata sandi awal `PASSWORD_AWAL`. Jangan pernah memakai `SEED_DATA=true` di server publik.
 
 ## Impor CSV (M3-01)
 
-`POST /api/v1/impor/{mitra|kelompok|anggota}` (multipart, field `berkas`, maks. 5 MB):
+`POST /api/v1/impor/{dosen|mitra|kelompok|anggota|proyek}` (multipart, field `berkas`, maks. 5 MB), urutkan seperti tabel:
 
 | Jenis | Header |
 |---|---|
+| dosen | `kode_dosen,nama[,email]` |
 | mitra | `kode_mitra,nama,kontak_email` |
 | kelompok | `kode_kelompok,nama,pembimbing` |
 | anggota | `kode_kelompok,nrp,nama[,angkatan]` (angkatan kosong → diturunkan dari NRP) |
+| proyek | `kode_proyek,kode_mitra,judul,deskripsi,teknologi[,kuota_kelompok]` (teknologi dipisah `;`, kuota 1–3; proyek langsung terbit) |
 
 Impor **idempoten**: mengunggah ulang berkas dengan kode/NRP yang sama **memperbarui** data lama (nama, email,
 pembimbing, kelompok anggota) tanpa membuat duplikat; akun yang sudah ada tidak di-reset kata sandinya. Baris salah
@@ -155,11 +164,11 @@ Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BA
    curl http://localhost:8105/openapi.yaml | head
    ```
 4. Migrasi berjalan otomatis saat start (dicatat di `schema_migrations`). Cek dari Neon SQL Editor atau `psql "$DATABASE_URL" -c "SELECT versi FROM schema_migrations ORDER BY versi;"`.
-5. Isi akun/data awal lewat impor CSV contoh (`docs/bruno/contoh/`, bukan seed/demo). Ambil token koordinator lalu impor berurutan:
+5. Isi data client lewat impor CSV (`docs/bruno/contoh/` = `data-seed/` berkas bersama + modul-3; bukan `SEED_DATA`). Akun memakai `PASSWORD_AWAL`. Ambil token koordinator lalu impor berurutan:
    ```bash
    TOKEN=$(curl -s -X POST http://localhost:8105/api/v1/auth/login -H "Content-Type: application/json" \
      -d '{"username":"koordinator","password":"<KOORDINATOR_PASSWORD>"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['token'])")
-   for f in mitra kelompok anggota; do
+   for f in dosen mitra kelompok anggota proyek; do
      curl -s -X POST http://localhost:8105/api/v1/impor/$f -H "Authorization: Bearer $TOKEN" -F "berkas=@docs/bruno/contoh/$f.csv"
    done
    ```

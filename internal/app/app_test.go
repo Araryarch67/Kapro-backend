@@ -67,12 +67,16 @@ func setup(t *testing.T) *env {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := database.Migrate(g, db.Migrations, true); err != nil {
+		if err := database.Migrate(g, db.Migrations, false); err != nil {
 			t.Fatal(err)
 		}
 		sharedDB = g
 	})
-	seed, _ := db.Migrations.ReadFile("migrations/900_seed.sql")
+	// Fixture tes sengaja terpisah dari 900_seed.sql (data client) agar tes stabil.
+	seed, err := os.ReadFile("testdata/seed.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
 	reset := `TRUNCATE riwayat_penugasan, penugasan, anggota_kelompok, kelompok, proyek, mitra, pengguna RESTART IDENTITY CASCADE;
 		ALTER SEQUENCE proyek_seq RESTART;`
 	if err := sharedDB.Exec(reset + string(seed)).Error; err != nil {
@@ -361,6 +365,30 @@ func TestAC3AC4Kuota(t *testing.T) {
 		t.Fatalf("kuota PRJ-000001 harus kembali 0 setelah rollback, dapat %d", n)
 	}
 	e.cekInvarian(map[string]int64{"tugaskan": 1})
+}
+
+// Proyek berkuota 2 (seperti PRJ-2026-1-002 di data client): dua kelompok masuk, ketiga KUOTA_HABIS.
+func TestKuotaDua(t *testing.T) {
+	e := setup(t)
+	mitra, koor := e.token("MTR-001"), e.token("koordinator")
+	r := e.json("POST", "/api/v1/proyek", mitra, map[string]any{"judul": "Proyek Kuota Dua", "deskripsi": "Deskripsi proyek berkuota dua kelompok.", "teknologi": []string{"go"}, "kuota_kelompok": 2})
+	if r.Status != 201 || decode[models.Proyek](t, r).KuotaKelompok != 2 {
+		t.Fatalf("buat proyek kuota 2: %+v %s", r, r.Data)
+	}
+	kode := decode[models.Proyek](t, r).KodeProyek
+	e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitra, nil)
+	e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil)
+	for i, klp := range []string{"KLP-01", "KLP-02"} {
+		r := e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": klp, "kode_proyek": kode})
+		if r.Status != 201 || decode[penugasan.Result](t, r).SisaKuota != int16(1-i) {
+			t.Fatalf("tugaskan %s: %+v %s", klp, r, r.Data)
+		}
+	}
+	if n, st := e.terpakai(kode); n != 2 || st != "penuh" {
+		t.Fatalf("ingin 2/penuh, dapat %d/%s", n, st)
+	}
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-03", "kode_proyek": kode}), 409, "KUOTA_HABIS")
+	e.cekInvarian(map[string]int64{"tugaskan": 2})
 }
 
 func TestAC5Paralel(t *testing.T) {
@@ -908,10 +936,10 @@ func TestOtorisasiDanAlurProyek(t *testing.T) {
 	expect(t, e.req("GET", "/api/v1/rekap/proyek-bersisa", mitraA, nil, ""), 403, "AKSES_DITOLAK")
 	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "abc"}), 422, "VALIDASI_GAGAL")
 
-	// T01: kuota selain 1 ditolak API dan DB CHECK; tanpa kuota tersimpan dengan kuota 1.
-	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}, "kuota_kelompok": 2}), 422, "VALIDASI_GAGAL")
-	if err := e.db.Exec(`INSERT INTO proyek (kode_mitra, judul, deskripsi, teknologi, kuota_kelompok) VALUES ('MTR-001', 'Uji Kuota Dua', 'Deskripsi minimal dua puluh karakter untuk uji check.', '{go}', 2)`).Error; err == nil {
-		t.Fatal("INSERT langsung ke DB dengan kuota_kelompok = 2 harus ditolak CHECK")
+	// Kuota 1–3 (data client): di luar rentang ditolak API dan DB CHECK; tanpa kuota tersimpan dengan kuota 1.
+	expect(t, e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}, "kuota_kelompok": 4}), 422, "VALIDASI_GAGAL")
+	if err := e.db.Exec(`INSERT INTO proyek (kode_mitra, judul, deskripsi, teknologi, kuota_kelompok) VALUES ('MTR-001', 'Uji Kuota Empat', 'Deskripsi minimal dua puluh karakter untuk uji check.', '{go}', 4)`).Error; err == nil {
+		t.Fatal("INSERT langsung ke DB dengan kuota_kelompok = 4 harus ditolak CHECK")
 	}
 
 	r := e.json("POST", "/api/v1/proyek", mitraA, map[string]any{"judul": "Aplikasi Inventaris", "deskripsi": "Pencatatan inventaris barang kantor.", "teknologi": []string{"Go"}})
@@ -924,7 +952,7 @@ func TestOtorisasiDanAlurProyek(t *testing.T) {
 	}
 	kode := created.KodeProyek
 
-	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"kuota_kelompok": 2}), 422, "VALIDASI_GAGAL")
+	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraA, map[string]any{"kuota_kelompok": 4}), 422, "VALIDASI_GAGAL")
 	expect(t, e.json("PATCH", "/api/v1/proyek/"+kode, mitraB, map[string]any{"judul": "Ubah Oleh Mitra Lain"}), 404, "PROYEK_TIDAK_DITEMUKAN")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/ajukan", mitraB, nil), 404, "PROYEK_TIDAK_DITEMUKAN")
 	expect(t, e.json("POST", "/api/v1/proyek/"+kode+"/terbitkan", koor, nil), 409, "STATUS_TIDAK_SESUAI")
@@ -1136,4 +1164,64 @@ func TestTanpaSeedTidakAdaAkunDemo(t *testing.T) {
 		t.Fatalf("login koordinator dari env: %+v", r)
 	}
 	expect(t, e.json("POST", "/api/v1/auth/login", "", map[string]string{"username": "koordinator", "password": "rahasia123"}), 401, "KREDENSIAL_SALAH")
+}
+
+// Data client (docs/bruno/contoh = data-seed/ berkas bersama + modul-3) harus masuk utuh lewat API impor,
+// lalu modul-3/penugasan_massal.csv menugaskan 9 kelompok sekaligus.
+func TestImporDataClient(t *testing.T) {
+	e := setup(t)
+	koor := e.token("koordinator")
+	for _, jenis := range []struct {
+		nama, berkas string
+		baris        int
+	}{{"dosen", "dosen", 8}, {"mitra", "mitra", 12}, {"kelompok", "kelompok", 9}, {"anggota", "anggota", 41}, {"proyek", "proyek", 18}} {
+		data, err := os.ReadFile("../../docs/bruno/contoh/" + jenis.berkas + ".csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for ulang := 0; ulang < 2; ulang++ {
+			lap := decode[impor.Report](t, e.csv("/api/v1/impor/"+jenis.nama, koor, string(data)))
+			if lap.Diproses != jenis.baris || lap.Berhasil != jenis.baris || len(lap.Gagal) != 0 {
+				t.Fatalf("impor %s (ulang %d): %+v", jenis.nama, ulang, lap)
+			}
+		}
+	}
+	var dosen models.Pengguna
+	e.db.Take(&dosen, "username = 'RWS'")
+	if dosen.Peran != "dosen" || !strings.HasPrefix(dosen.Nama, "Dr. Ratna Widyasari") {
+		t.Fatalf("nama dosen dari dosen.csv: %+v", dosen)
+	}
+	var p models.Proyek
+	e.db.Take(&p, "kode_proyek = 'PRJ-2026-1-002'")
+	if p.Status != "terbit" || p.KuotaKelompok != 2 || len(p.Teknologi) != 3 {
+		t.Fatalf("proyek client: %+v", p)
+	}
+
+	salah, _ := os.ReadFile("../../docs/bruno/contoh/penugasan-salah.csv")
+	r := e.csv("/api/v1/penugasan/massal", koor, string(salah))
+	if r.Status != 422 || len(r.Error.Rows) != 2 {
+		t.Fatalf("massal salah: %+v", r)
+	}
+	e.cekInvarian(map[string]int64{})
+
+	massal, _ := os.ReadFile("../../docs/bruno/contoh/penugasan.csv")
+	r = e.csv("/api/v1/penugasan/massal", koor, string(massal))
+	if r.Status != 201 || decode[struct{ Jumlah int }](t, r).Jumlah != 9 {
+		t.Fatalf("massal client: %+v %s", r, r.Data)
+	}
+	e.cekInvarian(map[string]int64{"tugaskan": 9})
+	if n, st := e.terpakai("PRJ-2026-1-002"); n != 1 || st != "terbit" {
+		t.Fatalf("PRJ-2026-1-002 kuota 2 harus terbit dengan sisa 1, dapat %d/%s", n, st)
+	}
+	if n, st := e.terpakai("PRJ-2026-1-001"); n != 1 || st != "penuh" {
+		t.Fatalf("PRJ-2026-1-001 kuota 1 harus penuh, dapat %d/%s", n, st)
+	}
+
+	// Proyek kuota 1 yang sudah penuh menolak kelompok lain (aturan 3 modul 3).
+	expect(t, e.json("POST", "/api/v1/penugasan", koor, map[string]string{"kode_kelompok": "KLP-01", "kode_proyek": "PRJ-2026-1-001"}), 409, "KUOTA_HABIS")
+	// Impor ulang proyek tidak boleh menurunkan kuota di bawah penugasan aktif.
+	lap := decode[impor.Report](t, e.csv("/api/v1/impor/proyek", koor, "kode_proyek,kode_mitra,judul,deskripsi,teknologi,kuota_kelompok\nPRJ-2026-1-001,MTR-002,Judul Proyek Diubah,Deskripsi proyek yang cukup panjang.,go,1\n"))
+	if lap.Berhasil != 0 || len(lap.Gagal) != 1 {
+		t.Fatalf("impor proyek milik mitra lain harus ditolak per baris: %+v", lap)
+	}
 }
