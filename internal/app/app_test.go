@@ -1225,3 +1225,18 @@ func TestImporDataClient(t *testing.T) {
 		t.Fatalf("impor proyek milik mitra lain harus ditolak per baris: %+v", lap)
 	}
 }
+
+func TestCORSSemuaOrigin(t *testing.T) {
+	e := setup(t)
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/kelompok-saya/penugasan", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Access-Control-Request-Method", "GET")
+	req.Header.Set("Access-Control-Request-Headers", "authorization")
+	res, err := e.app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, mau *", got)
+	}
+}

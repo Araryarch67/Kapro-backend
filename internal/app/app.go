@@ -24,7 +24,6 @@ import (
 
 type Options struct {
 	JWTSecret       []byte
-	CORSOrigins     string
 	InitialPassword string
 	DisableLog      bool
 	LogOutput       io.Writer
@@ -53,9 +52,8 @@ func New(db *gorm.DB, opt Options) *fiber.App {
 	if !opt.DisableLog {
 		app.Use(logger.New(logger.Config{Output: opt.LogOutput}))
 	}
-	if opt.CORSOrigins != "" {
-		app.Use(cors.New(cors.Config{AllowOrigins: opt.CORSOrigins, AllowHeaders: "Authorization, Content-Type"}))
-	}
+	// Semua origin diizinkan: autentikasi lewat header Bearer, bukan cookie, jadi tanpa AllowCredentials.
+	app.Use(cors.New(cors.Config{AllowOrigins: "*", AllowHeaders: "Authorization, Content-Type", ExposeHeaders: "Content-Disposition"}))
 	app.Use(middleware.QueryCounter)
 
 	app.Get("/healthz", func(c *fiber.Ctx) error {

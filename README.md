@@ -153,7 +153,7 @@ berubah; AC-7 memastikan pembatalan mengembalikan kuota (status kembali `terbit`
 
 Target: `tim-3a@77.216.195.90`, app port `8105` (jangan ubah port). Rujukan: `BACA-SAYA.txt` dari dosen.
 
-1. Siapkan `.env` tim (sumber rahasia, **jangan commit**). Wajib: `DATABASE_URL` (Neon `...neon.tech?...sslmode=require`), opsional `DATABASE_URL_UNPOOLED` (endpoint direct Neon untuk migrasi), `JWT_SECRET` (≥32 char), `CORS_ALLOWED_ORIGINS`, `APP_PORT=8105`, `SEED_DATA=false`, `PASSWORD_AWAL` (≥8), `KOORDINATOR_PASSWORD` (≥12). Contoh bentuk: `.env.example`.
+1. Siapkan `.env` tim (sumber rahasia, **jangan commit**). Wajib: `DATABASE_URL` (Neon `...neon.tech?...sslmode=require`), opsional `DATABASE_URL_UNPOOLED` (endpoint direct Neon untuk migrasi), `JWT_SECRET` (≥32 char), `APP_PORT=8105`, `SEED_DATA=false`, `PASSWORD_AWAL` (≥8), `KOORDINATOR_PASSWORD` (≥12). Contoh bentuk: `.env.example`.
 2. Salin kode ke `~/app` dan salin `.env` ke `~/app/.env` (dan simpan salinan aman, mis. `~/capstone.env`).
 3. Jalankan (hanya container `app` yang jalan dan hanya `APP_PORT=8105` yang dibuka — tidak ada container DB lokal):
    ```bash

@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"os"
-	"strings"
 )
 
 type Config struct {
@@ -11,7 +10,6 @@ type Config struct {
 	DatabaseURL         string
 	DatabaseURLUnpooled string
 	JWTSecret           []byte
-	CORSOrigins         string
 	// shortcut: satu kata sandi awal untuk semua akun impor, belum ada ganti sandi; tambahkan bila dipakai di luar demo.
 	InitialPassword string
 
@@ -25,7 +23,6 @@ func Load() (Config, error) {
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		DatabaseURLUnpooled: os.Getenv("DATABASE_URL_UNPOOLED"),
 		JWTSecret:           []byte(os.Getenv("JWT_SECRET")),
-		CORSOrigins:         strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		InitialPassword:     os.Getenv("PASSWORD_AWAL"),
 		KoordinatorPassword: os.Getenv("KOORDINATOR_PASSWORD"),
 		SeedData:            os.Getenv("SEED_DATA") == "true",

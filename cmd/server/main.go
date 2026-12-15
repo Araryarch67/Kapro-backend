@@ -42,7 +42,7 @@ func main() {
 			log.Fatal("membuat akun koordinator: ", err)
 		}
 	}
-	server := app.New(gdb, app.Options{JWTSecret: cfg.JWTSecret, CORSOrigins: cfg.CORSOrigins, InitialPassword: cfg.InitialPassword})
+	server := app.New(gdb, app.Options{JWTSecret: cfg.JWTSecret, InitialPassword: cfg.InitialPassword})
 
 	go func() {
 		stop := make(chan os.Signal, 1)
